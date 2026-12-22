@@ -39,7 +39,11 @@ NotifyOnNewObject = function(_, f) W.notify[#W.notify + 1] = f end
 RegisterHook = function(name, pre, post) W.hooks[name] = W.hooks[name] or {} table.insert(W.hooks[name], {pre, post}) return 1, 2 end
 UnregisterHook = function() end
 ExecuteInGameThread = function(f) f() end
-LoopAsync = function(ms, f) W.loop = f end
+LoopAsync = function(ms, f) W.loop = f W.loop_kind = "async" end
+LoopInGameThreadWithDelay = function(ms, f) W.loop = f W.loop_kind = "game thread" end
+W.control = true
+W.objects["/Script/EndGame.Default__EndFieldAPI"] = object("EndFieldAPI",
+    {IsEnableFieldControler = function(_, in_battle) assert(in_battle ~= nil, "wants an argument") return W.control end})
 ExecuteWithDelay = function(ms, f) end
 Key = setmetatable({}, {__index = function(_, k) return k end})
 ModifierKey = {CONTROL = 1, SHIFT = 2, ALT = 3}

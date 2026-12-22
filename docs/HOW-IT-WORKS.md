@@ -1,7 +1,7 @@
 # How Natural Chatter works in Remake
 
-Read from the Epic copy's packages and executable (`ff7remake_.exe`, SHA-256 `64137C36...`) on 2026-12-22. **Nothing here
-has been seen in the running game yet.** [data] = its tables and assets, [code] = its executable.
+Read from the Epic copy's packages and executable (`ff7remake_.exe`, SHA-256 `64137C36...`) on 2026-12-22. Marked
+[data] = its tables and assets, [code] = its executable. What we then saw in the game is under "Measured in the game".
 
 ## What the game does
 
@@ -27,8 +27,8 @@ has been seen in the running game yet.** [data] = its tables and assets, [code] 
 
 ## What the mod does
 
-1. **Range (Lua).** Writes new distances into those three assets, and looks them up by path again every 5 s in case the
-   game loads a new copy.
+1. **Range (Lua).** Writes new distances into those three assets. It looks them up again after every load, one a second,
+   in case the game made a new copy.
 2. **Longer waits (pak).** `tools/build_pak.py` multiplies the wait and its random part by 10 on the 21 rows that have
    one, and packs that one table.
 3. **Listener (Lua).** Puts the audio listener on the character you control, unless a scene's camera is in use.
@@ -37,13 +37,45 @@ has been seen in the running game yet.** [data] = its tables and assets, [code] 
 
 - Assets are under `/Game/GameContents/`.
 - Remake's planner events have no `AttenuationOverride`, so there is no list of callers to move onto the passer-by range.
-- The animation flag we used to spot cutscenes (`bPlayingCutScene`) doesn't exist; only the camera's class is checked.
+- The animation flag we used to spot cutscenes (`bPlayingCutScene`) doesn't exist; and scenes are filmed with the field's own
+  camera actor, so the camera doesn't tell either. `EndFieldAPI:IsEnableFieldControler` does: false while a scene has the
+  controls.
 - A plain version 4 `.pak` instead of an IoStore container.
 
-## To check in the game
+## Running under UE4SS 4.0.0 here
 
-- Do the asset writes hold, and do passer-by lines show those assets on their audio component?
-- Is the actor in the distance check the player's character?
-- Does the listener go back to the camera in cutscenes and conversations?
-- Does `AddMessageLog_AnyThread` take the same arguments?
-- Levels at 3, 6, 10 and 15 m with the mod and without; how often a line repeats.
+- `StaticFindObject` walks every object, because UE4SS can't read Remake's object tables (it says so in its log): 4 to 7 ms
+  when it finds something, about 40 ms when it doesn't. So the mod keeps the game's API objects, which are never freed,
+  and looks assets up only after a load. The first build looked two objects up every second.
+- The loop runs on the game thread (`LoopInGameThreadWithDelay`), not on UE4SS's own thread (`LoopAsync`). The game closed
+  once, inside UE4SS's Lua, while a test script of ours looped on that thread. We think two threads were in the same
+  Lua state. We have not proved it, but the mod no longer does it. On older UE4SS versions it falls back to `LoopAsync`.
+
+## Measured in the game (2026-12-22, Epic, UE4SS 4.0.0)
+
+One passer-by line, played in the Sector 7 slums straight ahead of Cloud with music and effects muted, peak level in the
+quieter of two plays (people nearby kept talking):
+
+| Distance | The game | With the mod (10 m) |
+|---|---|---|
+| 1.5 m | -14.9 dB | -17.9 dB |
+| 3 m | -14.1 dB | -19.1 dB |
+| 5 m | -12.4 dB | -22.0 dB |
+| 8 m | -13.7 dB | -30.0 dB |
+| 12 m | -16.6 dB | silent |
+| 20 m | -26.2 dB | silent (beyond its range, not played) |
+
+- **Turning the camera** about 90 degrees: without the mod, a line 6 m away moved from the left speaker to the right. With
+  it, the line stayed at -24.0 dB on both sides.
+- **Real passers-by** used `Voice_Talk_Mob_Attenuation` in the Sector 7 slums and the SLU5B one in Wall Market. Story lines
+  used other assets and were left alone. The same exchanges played on the same walk with the mod and without.
+- **Repeats**, standing among the same people: every 17 to 20 s without the pak, 93 s with it (one repeat seen).
+- **Scenes:** the listener went back to the camera within a second or so of a conversation starting, and to Cloud after it.
+- **Range key:** steps, saves, and shows a line in the game's message log.
+- **Cost:** 0.1 ms of game-thread time a second when nothing loads; about 1 ms a second on average with a load every
+  minute, longest single step 13 ms, right after a load.
+- **Stability:** the final build ran 10 and a half minutes over eight loads with no crash. Earlier builds had two crash
+  records: the one above, and one while closing the game. The last two closes were clean.
+
+Not checked: battles, chapters other than 3, 9 and the opening of 4, a pad, a second PC, the longer ranges by ear, and
+whether a line whose voice was dropped stays silent when you walk up to it.

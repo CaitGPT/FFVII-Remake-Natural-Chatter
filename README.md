@@ -1,6 +1,7 @@
 # Natural Chatter for FINAL FANTASY VII REMAKE INTERGRADE
 
-A port of our [Rebirth mod](https://github.com/CaitGPT/FFVII-Rebirth-Natural-Chatter). **Not yet run in the game.**
+A port of our [Rebirth mod](https://github.com/CaitGPT/FFVII-Rebirth-Natural-Chatter). First run in the game on 2026-12-22;
+not released yet.
 
 - Passers-by are heard up to 10 m from you instead of 25 m (20 m in Sector 5 and Wall Market), on a setting.
 - They wait ten times longer before repeating a line.

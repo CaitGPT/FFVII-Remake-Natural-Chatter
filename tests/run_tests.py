@@ -54,7 +54,7 @@ class Mod(unittest.TestCase):
     """main.lua from start-up, in a copy so the range key can write its settings."""
     MOB, SLU, LOOK = "Resident/Voice_Talk_Mob_Attenuation", "Resident/Voice_Talk_Mob_SLU5B_Attenuation", "Character/Voice_Mob_Look_Attenuation"
 
-    def start(self, extra=""):
+    def start(self, extra="", lua=""):
         self.dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.dir.cleanup)
         self.mod = pathlib.Path(self.dir.name) / "NaturalChatter"
@@ -67,6 +67,7 @@ class Mod(unittest.TestCase):
         path.write_text(text, encoding="utf-8", newline="\n")
         rt = runtime(self.mod)
         rt.execute((ROOT / "tests" / "mock.lua").read_text(encoding="utf-8"))
+        rt.execute(lua)
         self.addCleanup(lambda: rt.execute("if io and W.close then W.close() end collectgarbage()"))
         rt.eval("function(s) local f, e = load(s, '@main.lua') if not f then error(e) end f() end")(
             (self.mod / "Scripts" / "main.lua").read_text(encoding="utf-8"))
@@ -84,6 +85,7 @@ class Mod(unittest.TestCase):
         self.assertEqual([self.d(p) for p in (self.MOB, self.SLU, self.LOOK)], [(200, 800), (200, 800), (80, 320)])
         self.assertEqual((W.listener.yaw, W.listener.roll), (0, 0))
         W.asset(self.MOB, 500, 2000)                          # the game loads a new copy
+        W.load()                                              # at a load
         W.run(7)
         self.assertEqual(self.d(self.MOB), (200, 800))
 
@@ -98,6 +100,25 @@ class Mod(unittest.TestCase):
         W.load("TitlePawn_C")                                 # no party character
         W.run(3)
         self.assertIsNone(W.listener)
+
+    def test_listener_in_a_scene(self):
+        W = self.start()
+        self.assertEqual(W.loop_kind, "game thread")
+        W.load()
+        W.run(3)
+        W.control = False                                     # same camera actor, but the game has the controls
+        W.run(3)
+        self.assertIsNone(W.listener)
+        W.control = True
+        W.run(3)
+        self.assertIsNotNone(W.listener)
+
+    def test_older_ue4ss(self):
+        W = self.start(lua="LoopInGameThreadWithDelay = nil")
+        self.assertEqual(W.loop_kind, "async")
+        W.load()
+        W.run(3)
+        self.assertIsNotNone(W.listener)
 
     def test_listener_on_the_leader(self):
         W = self.start()

@@ -62,12 +62,23 @@ local function class_name(object)
     if not valid(object) then return "-" end
     return safe(function() return object:GetClass():GetFName():ToString() end) or "?"
 end
+-- StaticFindObject walks every object here (UE4SS 4.0.0 can't read Remake's object tables): 4 to 7 ms, 40 when there is
+-- nothing to find. The game's API objects are class defaults, which stay for as long as the game runs: found once, kept.
+local apis, api_tries = {}, {}
+local function api(name)
+    if not apis[name] and (api_tries[name] or 0) < 3 then
+        api_tries[name] = (api_tries[name] or 0) + 1
+        local object = safe(StaticFindObject, "/Script/EndGame.Default__" .. name)
+        if valid(object) then apis[name] = object end
+    end
+    return apis[name]
+end
 local function address_of(object) return safe(function() return object:GetAddress() end) end
 
 -- Runtime state. mode (probe key only): "settings", "vanilla" (the game's distances) or "mute".
 local state = {
     controller = nil, mode = "settings", assets_next = 0, listener = settings.listener_on_player,
-    comps = {}, comp_count = 0, playing = 0,
+    voices = {},
 }
 
 -- The game's own attenuation assets, all in its resident sound level. The first two are what it plays every passer-by
@@ -79,71 +90,60 @@ local ASSETS = {
     {name = "Voice_Mob_Look_Attenuation", folder = "Character/", range = logic.crowd_range},
 }
 
--- No object is kept between checks (IsValid on a freed object can close the game): every 5 s each is looked up by path
--- and written when it is a new copy or the wanted distances changed.
-local function apply_assets(t)
+-- Write one asset's distances. It is looked up by path each time and not kept: a freed object can close the game.
+local function apply_asset(a)
+    -- whole-game-search ok: only after a load (one asset a tick) and on a key press.
+    local object = safe(StaticFindObject, ROOT .. a.folder .. a.name .. "." .. a.name)
+    if not valid(object) then log(a.name .. " not loaded") return false end
+    local att = safe(function() return object.Attenuation end)
+    if att and not a.vanilla then
+        local inner = safe(function() return att.AttenuationShapeExtents.X end)
+        local falloff = safe(function() return att.FalloffDistance end)
+        if type(inner) == "number" and type(falloff) == "number" then
+            a.vanilla = {inner, falloff}
+            log(string.format("%s: the game's inner %s falloff %s", a.name, inner, falloff))
+        end
+    end
+    if not att or not a.vanilla then log(a.name .. ": distances not readable, left alone") return true end
+    local inner, falloff = -1, -1
+    if state.mode == "settings" then inner, falloff = a.range(settings)
+    elseif state.mode == "mute" then inner, falloff = 1, 1 end
+    if inner < 0 then inner = a.vanilla[1] end
+    if falloff < 0 then falloff = a.vanilla[2] end
+    local address, key = address_of(object), inner .. "/" .. falloff
+    if a.address == address and a.key == key then return true end
+    local ok = pcall(function()
+        att.AttenuationShapeExtents.X = inner
+        att.FalloffDistance = falloff
+    end)
+    a.address, a.key = address, key
+    log(string.format("%s set: %s inner %s falloff %s, reads back %s %s%s", a.name, state.mode, inner, falloff,
+        tostring(safe(function() return object.Attenuation.AttenuationShapeExtents.X end)),
+        tostring(safe(function() return object.Attenuation.FalloffDistance end)), ok and "" or " (write failed)"))
+    return true
+end
+
+-- After a load the game may have a new copy of an asset: all three are checked again, one a second. One that isn't
+-- there yet is tried twice more, 5 s apart.
+local function check_assets(t)
     if t < state.assets_next then return end
-    state.assets_next = t + 5
     for _, a in ipairs(ASSETS) do
-        -- whole-game-search ok: one StaticFindObject by path (a hash lookup) per asset, at most once per 5 s.
-        local object = safe(StaticFindObject, ROOT .. a.folder .. a.name .. "." .. a.name)
-        local address = object and address_of(object)
-        if not address or address == 0 then
-            if a.address ~= false then log(a.name .. " not loaded") end
-            a.address = false
-        else
-            local att = safe(function() return object.Attenuation end)
-            if att and not a.vanilla then
-                local inner = safe(function() return att.AttenuationShapeExtents.X end)
-                local falloff = safe(function() return att.FalloffDistance end)
-                if type(inner) == "number" and type(falloff) == "number" then
-                    a.vanilla = {inner, falloff}
-                    log(string.format("%s: the game's inner %s falloff %s", a.name, inner, falloff))
-                elseif not a.unread then
-                    a.unread = true
-                    log(a.name .. ": distances not readable, left alone")
-                end
-            end
-            if att and a.vanilla then
-                local inner, falloff = -1, -1
-                if state.mode == "settings" then inner, falloff = a.range(settings)
-                elseif state.mode == "mute" then inner, falloff = 1, 1 end
-                if inner < 0 then inner = a.vanilla[1] end
-                if falloff < 0 then falloff = a.vanilla[2] end
-                local key = inner .. "/" .. falloff
-                if a.address ~= address or a.key ~= key then
-                    local ok = pcall(function()
-                        att.AttenuationShapeExtents.X = inner
-                        att.FalloffDistance = falloff
-                    end)
-                    a.address, a.key = address, key
-                    log(string.format("%s set: %s inner %s falloff %s, reads back %s %s%s", a.name, state.mode, inner, falloff,
-                        tostring(safe(function() return object.Attenuation.AttenuationShapeExtents.X end)),
-                        tostring(safe(function() return object.Attenuation.FalloffDistance end)),
-                        ok and "" or " (write failed)"))
-                end
-            end
+        if (a.tries or 0) > 0 and t >= (a.next or 0) then
+            state.assets_next = t + 0.9
+            a.tries, a.next = apply_asset(a) and 0 or a.tries - 1, t + 5
+            return
         end
     end
 end
+local function assets_after_load()
+    for _, a in ipairs(ASSETS) do a.tries, a.next = 3, 0 end
+    state.assets_next = 0
+end
+local function apply_all_assets()
+    for _, a in ipairs(ASSETS) do apply_asset(a) end
+end
 
--- Audio components as the game creates them, for the log only: kept by address, looked at on the next tick.
-local MAX_COMPS = 1024
 local follow_voices = settings.probe or settings.log
-local function note_component(object)
-    local address = address_of(object)
-    if not address or state.comps[address] then return end
-    if state.comp_count >= MAX_COMPS then
-        if not state.full_said then state.full_said = true log("voice log full: no room for more components") end
-        return
-    end
-    state.comps[address] = {object = object}
-    state.comp_count = state.comp_count + 1
-end
-if follow_voices then
-    pcall(NotifyOnNewObject, "/Script/Engine.AudioComponent", note_component)
-    pcall(NotifyOnNewObject, "/Script/SQEXSEAD.SQEXSEADAudioComponent", note_component)
-end
 
 -- The controller from the game's own ClientRestart (title screen and every load).
 gate.start(log)
@@ -153,17 +153,15 @@ pcall(RegisterHook, "/Script/Engine.PlayerController:ClientRestart", function() 
     -- the ranges can be changed while the game runs: read them again at every load (a small file, once per load)
     local fresh = logic.parse_settings(read_file(MOD_DIR .. "settings.txt"))
     for _, k in ipairs({"range_m", "asset_inner_cm", "asset_falloff_cm", "crowd_range_m"}) do settings[k] = fresh[k] end
-    state.assets_next = 0
+    assets_after_load()
     state.fast, state.listener_on = nil, nil   -- objects from before the load may be freed: full check first
-    if follow_voices then state.scan_at = os.clock() + 8 end
 end)
 
 -- The character you control. Not the controller's Pawn: Remake can have a second Cloud there (seen at the title screen).
-local PARTY = "/Script/EndGame.Default__EndPartyAPI"
 local function current_pawn()
     if not valid(state.controller) then return nil end
-    local party = safe(StaticFindObject, PARTY)
-    if not valid(party) then return nil end
+    local party = api("EndPartyAPI")
+    if not party then return nil end
     local pawn = safe(function() return party:GetPartyLeader() end)
     if not valid(pawn) then return nil end
     local class = class_name(pawn)
@@ -184,7 +182,18 @@ local function clear_listener(why)
     state.listener_on, state.listener_yaw, state.fast = nil, nil, nil
 end
 
--- In the field the camera views a plain "CameraActor" or the character; a scene's camera is another class.
+-- Scenes and conversations are filmed with the field's own camera actor, so the camera alone doesn't tell them apart.
+-- The game's own check does: false while a scene has the controls (seen in the Sector 7 slums). true is for a battle.
+local function player_has_control()
+    local field = api("EndFieldAPI")
+    if not field then return true end
+    for _, in_battle in ipairs({false, true}) do
+        if safe(function() return field:IsEnableFieldControler(in_battle) end) ~= false then return true end
+    end
+    return false
+end
+
+-- In the field the camera views a plain "CameraActor" or the character. Anything else is not the field.
 local function camera_views(pawn)
     local manager = safe(function() return state.controller.PlayerCameraManager end)
     if not valid(manager) then return nil, "no camera manager" end
@@ -223,6 +232,7 @@ local function apply_listener(pawn)
     if state.view ~= seen then state.view = seen log("camera views " .. tostring(seen)) end
     if not state.listener then return clear_listener("off") end
     if not manager then return clear_listener("view target " .. tostring(seen)) end
+    if not player_has_control() then return clear_listener("a scene has the controls") end
     local root = safe(function() return pawn.RootComponent end)
     if not valid(root) then return clear_listener("no root") end
     state.fast = {manager = manager, root = root, pawn = pawn, address = address_of(root)}
@@ -232,50 +242,38 @@ end
 local function location(object, name) return vec(safe(function() return object[name](object) end)) end
 
 -- Logging only: name each voice as it starts and ends, with its distance from the character and the camera.
-local last_full = -1
 local function update_voices(t, pawn)
+    if t < (state.voices_next or 0) then return end
+    state.voices_next = t + 0.5
     local here = location(pawn, "K2_GetActorLocation")
     local manager = safe(function() return state.controller.PlayerCameraManager end)
     local camera = valid(manager) and location(manager, "GetCameraLocation") or nil
-    local full = t - last_full >= 0.5
-    if full then last_full = t end
-    local playing = 0
-    for address, entry in pairs(state.comps) do
-        local object = entry.object
-        if entry.on or (full and (entry.next_look or 0) <= t) then
-            if not valid(object) then
-                if entry.on then log(string.format("voice gone %s %s %.1f s", entry.kind, entry.name, t - entry.started)) end
-                state.comps[address] = nil
-                state.comp_count = state.comp_count - 1
-            else
-                local sound = safe(function() return object.Sound end)
-                local kind, path, att = "other", "?", "-"
-                if valid(sound) then
-                    path = full_name(sound)
-                    att = short_name(safe(function() return object.AttenuationSettings end))
-                    kind = logic.classify(path, att)
-                end
-                if kind == "other" then
-                    entry.on, entry.next_look = nil, t + 3
-                else
-                    local name = path:match("([^/%.]+)$") or path
-                    local on = safe(function() return object:IsPlaying() end) == true
-                    if on and (not entry.on or entry.name ~= name) then
-                        entry.on, entry.name, entry.kind, entry.started = true, name, kind, t
-                        local where = location(object, "K2_GetComponentLocation")
-                        log(string.format("voice start %s %s pawn %.0f cm camera %.0f cm mode %s att %s/%s", kind, name,
-                            logic.distance(where, here), logic.distance(where, camera), state.mode, att,
-                            short_name(safe(function() return sound.AttenuationSettings end))))
-                    elseif not on and entry.on then
-                        log(string.format("voice end %s %s %.1f s", entry.kind, entry.name, t - entry.started))
-                        entry.on = nil
-                    end
-                    if on then playing = playing + 1 end
+    local now = {}
+    -- whole-game-search ok: development logging only, twice a second; never in a release.
+    for _, object in ipairs(safe(FindAllOf, "SQEXSEADAudioComponent") or {}) do
+        local sound = valid(object) and safe(function() return object.Sound end)
+        if sound and valid(sound) and safe(function() return object:IsPlaying() end) == true then
+            local path = full_name(sound)
+            local att = short_name(safe(function() return object.AttenuationSettings end))
+            local kind = logic.classify(path, att)
+            if kind ~= "other" then
+                local name = path:match("([^/%.]+)$") or path
+                local key = tostring(address_of(object)) .. name
+                now[key] = state.voices[key]
+                if not now[key] then
+                    now[key] = {kind = kind, name = name, started = t}
+                    local where = location(object, "K2_GetComponentLocation")
+                    log(string.format("voice start %s %s pawn %.0f cm camera %.0f cm mode %s att %s/%s", kind, name,
+                        logic.distance(where, here), logic.distance(where, camera), state.mode, att,
+                        short_name(safe(function() return sound.AttenuationSettings end))))
                 end
             end
         end
     end
-    state.playing = playing
+    for key, v in pairs(state.voices) do
+        if not now[key] then log(string.format("voice end %s %s %.1f s", v.kind, v.name, t - v.started)) end
+    end
+    state.voices = now
 end
 
 local function tick()
@@ -290,16 +288,9 @@ local function tick()
         state.fast = nil
     end
     state.next_full = t + 1.0
-    apply_assets(t)
+    check_assets(t)
     local pawn = current_pawn()
     if not pawn then return clear_listener("no party pawn") end
-    if state.scan_at and t >= state.scan_at then
-        state.scan_at = nil
-        -- whole-game-search ok: development logging only, once 8 s after a load; never in a release.
-        local found, before = safe(FindAllOf, "AudioComponent") or {}, state.comp_count
-        for _, o in ipairs(found) do note_component(o) end
-        log(string.format("scan: %d audio components, %d new", #found, state.comp_count - before))
-    end
     apply_listener(pawn)
     if follow_voices then update_voices(t, pawn) end
 end
@@ -313,8 +304,7 @@ if settings.probe then
     -- Ctrl+Shift+K: the distances from settings -> the game's -> silent -> settings.
     key("K", function()
         state.mode = ({settings = "vanilla", vanilla = "mute", mute = "settings"})[state.mode]
-        state.assets_next = 0
-        apply_assets(os.clock())
+        apply_all_assets()
         log("mode " .. state.mode)
     end)
     -- Ctrl+Shift+L: the listener on the character or the camera.
@@ -327,48 +317,54 @@ if settings.probe then
     key("M", function()
         local pawn = current_pawn()
         local h = pawn and location(pawn, "K2_GetActorLocation")
-        log(string.format("mark mode %s pawn %s view %s comps %d playing %d", state.mode,
-            h and string.format("%.0f,%.0f,%.0f", h.x, h.y, h.z) or "?", tostring(state.view), state.comp_count, state.playing))
+        log(string.format("mark mode %s pawn %s view %s", state.mode,
+            h and string.format("%.0f,%.0f,%.0f", h.x, h.y, h.z) or "?", tostring(state.view)))
     end)
 end
 
-local busy, idle = false, 0
 local cost = {n = 0, ms = 0, max = 0, since = os.clock()}
-LoopAsync(settings.tick_ms, function()
-    idle = idle + 1
-    -- every tick only while something follows the camera or voices are logged; otherwise once a second is enough
-    local quick = follow_voices or (state.listener and (state.facing or settings.listener_facing) == "camera")
-    local every = quick and 1 or math.max(1, math.floor(1000 / settings.tick_ms))
-    if busy and os.clock() - busy > 5 then busy = false end   -- a load can drop the queue: don't wait on it for ever
-    if not busy and idle >= every and gate.is_ready() then
-        idle = 0
-        busy = os.clock()   -- before queuing: the game thread can run the tick before gate.run returns
-        local queued = gate.run(function()
-            local t0 = settings.cost and os.clock()
-            local ok, err = pcall(tick)
-            if t0 then
-                local ms = (os.clock() - t0) * 1000
-                cost.n, cost.ms, cost.max = cost.n + 1, cost.ms + ms, math.max(cost.max, ms)
-                local span = os.clock() - cost.since
-                if span >= 30 then
-                    log(string.format("cost: %d ticks in %.0f s, %.2f ms/s, longest %.1f ms", cost.n, span, cost.ms / span, cost.max))
-                    cost.n, cost.ms, cost.max, cost.since = 0, 0, 0, os.clock()
-                end
-            end
-            busy = false
-            if not ok then log("tick error " .. tostring(err)) end
-        end)
-        if not queued then busy = false end
+local function timed_tick()
+    local t0 = settings.cost and os.clock()
+    local ok, err = pcall(tick)
+    if t0 then
+        local ms = (os.clock() - t0) * 1000
+        cost.n, cost.ms, cost.max = cost.n + 1, cost.ms + ms, math.max(cost.max, ms)
+        local span = os.clock() - cost.since
+        if span >= 30 then
+            log(string.format("cost: %d ticks in %.0f s, %.2f ms/s, longest %.1f ms", cost.n, span, cost.ms / span, cost.max))
+            cost.n, cost.ms, cost.max, cost.since = 0, 0, 0, os.clock()
+        end
     end
-    return false
-end)
+    if not ok then log("tick error " .. tostring(err)) end
+end
+
+-- Often only while something follows the camera or voices are logged; otherwise once a second is enough.
+local quick = follow_voices or (state.listener and settings.listener_facing == "camera")
+local every_ms = quick and settings.tick_ms or 1000
+if LoopInGameThreadWithDelay then
+    -- UE4SS 4: the loop runs on the game thread only. Lua on UE4SS's own loop thread at the same time as Lua on the game
+    -- thread can corrupt the mod's memory and close the game.
+    LoopInGameThreadWithDelay(every_ms, function()
+        if state.controller then timed_tick() end
+        return false
+    end)
+else
+    local busy = false
+    LoopAsync(every_ms, function()
+        if busy and os.clock() - busy > 5 then busy = false end   -- a load can drop the queue: don't wait on it for ever
+        if not busy and gate.is_ready() then
+            busy = os.clock()   -- before queuing: the game thread can run the tick before gate.run returns
+            if not gate.run(function() timed_tick() busy = false end) then busy = false end
+        end
+        return false
+    end)
+end
 
 -- Ctrl+Shift+V (range_key): the next range, saved to settings.txt, applied at once and shown in the message log.
 local function show_notice(text)
-    local api = safe(StaticFindObject, "/Script/EndGame.Default__EndMenuAPI")
-    if not valid(api) then return log("no menu API for: " .. text) end
-    local ok, err = pcall(function() api:AddMessageLog_AnyThread(0, text, 0)   -- icon, text, effect: two arguments fewer than Rebirth
-     end)
+    local menu = api("EndMenuAPI")
+    if not menu then return log("no menu API for: " .. text) end
+    local ok, err = pcall(function() menu:AddMessageLog_AnyThread(0, text, 0) end)   -- icon, text, effect: two arguments fewer than Rebirth
     log("notice " .. text .. (ok and "" or " (call failed " .. tostring(err) .. ")"))
 end
 if settings.range_key ~= "" and Key[settings.range_key] then
@@ -384,8 +380,7 @@ if settings.range_key ~= "" and Key[settings.range_key] then
         end
         log("range key: range_m " .. tostring(value))
         gate.run(function()
-            state.assets_next = 0
-            pcall(apply_assets, os.clock())
+            pcall(apply_all_assets)
             pcall(show_notice, logic.range_notice(value))
         end)
     end)
