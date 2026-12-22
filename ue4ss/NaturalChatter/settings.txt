@@ -1,0 +1,36 @@
+# Natural Chatter settings (FINAL FANTASY VII REMAKE INTERGRADE). Lines starting with # are ignored.
+# The ranges take effect at the next load, or range_m at once with Ctrl+Shift+V; the rest when the game starts.
+enabled = 1
+
+# 1: you hear from where your character stands, so a passer-by's loudness doesn't change as the camera turns.
+# In cutscenes and loads the game's own listener is kept. 0 = the game's own listener, the camera.
+listener_on_player = 1
+
+# Which way sounds pan: cloud = left and right follow your character's body, and turning the camera changes nothing;
+# camera = they follow the screen; centre = no left and right at all.
+listener_facing = cloud
+
+# How far passers-by can be heard, in metres. Full volume within a fifth of this distance, an even fade to silence at
+# it. 10 = full to 2 m, silent from 10 m. Try 7.5 for quieter streets, 12.5 or 15 for livelier ones. 0 = the game's own
+# range (full to 5 m, silent from 25 m; in Sector 5 and Wall Market 2 m and 20 m).
+range_m = 10
+
+# How far the crowd's grunts and gasps (someone reacting as you walk up to them or bump into them) can be heard. The
+# game's own: full to 2 m, silent from 10 m (0 here). 4 = full to 0.8 m, silent from 4 m. -1 = never heard.
+crowd_range_m = 4
+
+# Ctrl+Shift+ this key steps range_m through range_steps in the game (0 = the game's range), applies it at once and
+# saves it here. Leave range_key empty for no key.
+range_key = V
+range_steps = 7.5 10 12.5 15 0
+
+# Advanced: range_m in centimetres, full volume up to asset_inner_cm, then fading to silence over asset_falloff_cm
+# more. -1 = from range_m.
+asset_inner_cm = -1
+asset_falloff_cm = -1
+
+# Development only (leave 0): probe = 1 adds test keys, log = 1 writes natural-chatter-log.txt, cost = 1 logs the
+# mod's own game-thread time every 30 s.
+probe = 0
+log = 0
+cost = 0

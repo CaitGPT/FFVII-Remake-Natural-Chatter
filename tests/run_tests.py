@@ -1,0 +1,166 @@
+"""Offline tests: the logic, main.lua against a mock game, and the pak builder. Run: python tests/run_tests.py"""
+import hashlib
+import pathlib
+import shutil
+import struct
+import sys
+import tempfile
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+MOD = ROOT / "ue4ss" / "NaturalChatter"
+sys.path.insert(0, str(ROOT / "tools"))
+import build_pak  # noqa: E402
+
+
+def runtime(mod=MOD):
+    from lupa import LuaRuntime
+    rt = LuaRuntime(unpack_returned_tuples=True)
+    rt.execute(f'package.path = [[{(mod / "Scripts").as_posix()}/?.lua;]] .. package.path')
+    return rt
+
+
+class Logic(unittest.TestCase):
+    def setUp(self):
+        self.L = runtime().eval('(require("logic"))')
+
+    def test_shipped_settings(self):
+        s = self.L.parse_settings((MOD / "settings.txt").read_text(encoding="utf-8"))
+        self.assertEqual((s.enabled, s.listener_on_player, s.probe, s.log, s.cost), (True, True, False, False, False))
+        self.assertEqual(tuple(self.L.asset_range(s)), (200, 800))
+        self.assertEqual(tuple(self.L.crowd_range(s)), (80, 320))
+
+    def test_ranges(self):
+        p = self.L.parse_settings
+        self.assertEqual(tuple(self.L.asset_range(p("range_m = 0\n"))), (-1, -1))
+        self.assertEqual(tuple(self.L.asset_range(p("range_m = 15\nasset_inner_cm = 100\n"))), (100, 1200))
+        self.assertEqual(p("range_m = 400\n").range_m, 50)
+        self.assertEqual(tuple(self.L.crowd_range(p("crowd_range_m = 0\n"))), (-1, -1))
+        self.assertEqual(tuple(self.L.crowd_range(p("crowd_range_m = -3\n"))), (1, 1))
+
+    def test_range_key(self):
+        self.assertEqual(self.L.next_range("7.5 10 12.5 15 0", 0), 7.5)
+        self.assertEqual(self.L.set_range_in_text("# a\nrange_m = 10\nx = 1\n", 12.5), "# a\nrange_m = 12.5\nx = 1\n")
+
+    def test_classify(self):
+        v = "SQEXSEADSound /Game/GameContents/Sound/Voice/US/"
+        self.assertEqual(self.L.classify(v + "Field/030-SLUM7/TK_SLUM7/x", "Voice_Talk_Mob_Attenuation"), "mob")
+        self.assertEqual(self.L.classify(v + "Field/030-SLUM7/PV_SLUM7/x", "-"), "voice")
+        self.assertEqual(self.L.classify(v + "Character/Mob/VO_MB0000", "-"), "crowd")
+        self.assertEqual(self.L.classify("SQEXSEADSound /Game/GameContents/Sound/SE/x", "-"), "other")
+
+
+class Mod(unittest.TestCase):
+    """main.lua from start-up, in a copy so the range key can write its settings."""
+    MOB, SLU, LOOK = "Resident/Voice_Talk_Mob_Attenuation", "Resident/Voice_Talk_Mob_SLU5B_Attenuation", "Character/Voice_Mob_Look_Attenuation"
+
+    def start(self, extra=""):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.mod = pathlib.Path(self.dir.name) / "NaturalChatter"
+        shutil.copytree(MOD, self.mod)
+        path = self.mod / "settings.txt"
+        text = path.read_text(encoding="utf-8")
+        for line in extra.split():
+            key = line.split("=")[0]
+            text = "\n".join(line if row.startswith(key + " ") else row for row in text.split("\n"))
+        path.write_text(text, encoding="utf-8", newline="\n")
+        rt = runtime(self.mod)
+        rt.execute((ROOT / "tests" / "mock.lua").read_text(encoding="utf-8"))
+        self.addCleanup(lambda: rt.execute("if io and W.close then W.close() end collectgarbage()"))
+        rt.eval("function(s) local f, e = load(s, '@main.lua') if not f then error(e) end f() end")(
+            (self.mod / "Scripts" / "main.lua").read_text(encoding="utf-8"))
+        self.W = rt.globals().W
+        return self.W
+
+    def d(self, path):
+        return tuple(self.W.distances(path))
+
+    def test_ranges_and_listener(self):
+        W = self.start()
+        self.assertEqual(self.d(self.MOB), (500, 2000))      # nothing before the game is up
+        W.load()
+        W.run(3)
+        self.assertEqual([self.d(p) for p in (self.MOB, self.SLU, self.LOOK)], [(200, 800), (200, 800), (80, 320)])
+        self.assertEqual((W.listener.yaw, W.listener.roll), (0, 0))
+        W.asset(self.MOB, 500, 2000)                          # the game loads a new copy
+        W.run(7)
+        self.assertEqual(self.d(self.MOB), (200, 800))
+
+    def test_listener_goes_back(self):
+        W = self.start()
+        W.load()
+        W.run(3)
+        self.assertIsNotNone(W.listener)
+        W.view = W.object("CineCameraActor")                 # a scene's camera
+        W.run(3)
+        self.assertIsNone(W.listener)
+        W.load("TitlePawn_C")                                 # no party character
+        W.run(3)
+        self.assertIsNone(W.listener)
+
+    def test_games_own_values(self):
+        W = self.start("range_m=0 crowd_range_m=0 listener_on_player=0")
+        W.load()
+        W.run(3)
+        self.assertEqual([self.d(p) for p in (self.MOB, self.SLU, self.LOOK)], [(500, 2000), (200, 1800), (200, 800)])
+        self.assertIsNone(W.listener)
+
+    def test_range_key(self):
+        W = self.start()
+        W.load()
+        W.run(3)
+        W.binds["V"]()
+        self.assertEqual(self.d(self.SLU), (250, 1000))
+        self.assertIn("12.5 m", W.notice)
+        self.assertIn("\nrange_m = 12.5\n", (self.mod / "settings.txt").read_text(encoding="utf-8"))
+        W.binds["V"](), W.binds["V"]()                          # 15, then 0: the game's own
+        self.assertEqual((self.d(self.MOB), self.d(self.SLU)), ((500, 2000), (200, 1800)))
+
+    def test_missing_assets(self):
+        W = self.start()
+        W.objects = self.W.objects
+        for k in list(W.objects.keys()):
+            if "Attenuation" in k:
+                W.objects[k] = None
+        W.load()
+        W.run(10)                                            # must not fail; the listener still works
+        self.assertIsNotNone(W.listener)
+
+
+def table():
+    """A small EventPriorityDistance in the game's layout, with made-up rows."""
+    names = build_pak.PROPS + ["TestPriorityData", "rowOnce", "rowRepeat", "None"]
+    blob = b"".join(struct.pack("<i", len(n) + 1) + n.encode() + b"\0" + b"\0" * 4 for n in names)
+    head = struct.pack("<IiiiiiI", 0x9E2A83C1, -7, 0, 0, 0, 0, 0) + struct.pack("<i", 5) + b"None\0" + struct.pack("<I", 0)
+    uasset = head + struct.pack("<ii", len(names), len(head) + 8) + blob
+    rows = [(6, 0, 3000.0, 2000, 4000), (7, 0, 0.0, 0, 0), (8, 0, 400.0, 8000, 3000)]
+    uexp = b"\0\1" + b"\0" * 4 + struct.pack("<iii", 2, len(rows), 6)
+    uexp += b"".join(struct.pack("<iiB", i, 0, t) for i, t in enumerate(build_pak.TYPES))
+    uexp += b"".join(struct.pack("<iifiiiff", *r, 100, 200.0, 600.0) for r in rows) + struct.pack("<I", 0x9E2A83C1)
+    return uasset, uexp
+
+
+class Pak(unittest.TestCase):
+    def test_scale(self):
+        uasset, uexp = table()
+        new, changed = build_pak.scale_table(uasset, uexp, 10)
+        self.assertEqual(changed, [("rowRepeat", 8000, 80000)])
+        self.assertEqual(len(new), len(uexp))
+        at = build_pak.rows(uasset, new)[2][1]
+        self.assertEqual(struct.unpack_from("<fiii", new, at), (400.0, 80000, 30000, 100))
+
+    def test_refuses_another_table(self):
+        uasset, uexp = table()
+        with self.assertRaises(SystemExit):
+            build_pak.scale_table(uasset, uexp + b"\0", 10)
+
+    def test_pak_layout(self):
+        out = build_pak.pak({"a/b.uasset": b"hello", "a/b.uexp": b"world!"})
+        encrypted, magic, version, at, size = struct.unpack_from("<BIIqq", out, len(out) - 45)
+        self.assertEqual((encrypted, magic, version, at + size), (0, 0x5A6F12E1, 4, len(out) - 45))
+        self.assertEqual(hashlib.sha1(out[at:at + size]).digest(), out[-20:])
+
+
+if __name__ == "__main__":
+    unittest.main()
