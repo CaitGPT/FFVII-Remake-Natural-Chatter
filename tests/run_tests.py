@@ -99,6 +99,13 @@ class Mod(unittest.TestCase):
         W.run(3)
         self.assertIsNone(W.listener)
 
+    def test_listener_on_the_leader(self):
+        W = self.start()
+        W.second = True                                       # the controller holds another Cloud
+        W.load()
+        W.run(3)
+        self.assertEqual(W.listener.root.GetAddress(), W.leader.RootComponent.GetAddress())
+
     def test_games_own_values(self):
         W = self.start("range_m=0 crowd_range_m=0 listener_on_player=0")
         W.load()

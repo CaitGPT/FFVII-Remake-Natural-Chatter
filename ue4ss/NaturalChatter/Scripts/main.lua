@@ -158,13 +158,21 @@ pcall(RegisterHook, "/Script/Engine.PlayerController:ClientRestart", function() 
     if follow_voices then state.scan_at = os.clock() + 8 end
 end)
 
+-- The character you control. Not the controller's Pawn: Remake can have a second Cloud there (seen at the title screen).
+local PARTY = "/Script/EndGame.Default__EndPartyAPI"
 local function current_pawn()
     if not valid(state.controller) then return nil end
-    local pawn = safe(function() return state.controller.Pawn end)
+    local party = safe(StaticFindObject, PARTY)
+    if not valid(party) then return nil end
+    local pawn = safe(function() return party:GetPartyLeader() end)
     if not valid(pawn) then return nil end
     local class = class_name(pawn)
-    if state.pawn_class ~= class then state.pawn_class = class log("pawn " .. class) end
-    if class:match("^PC%d%d%d%d") then return pawn end   -- a party character: the title screen has a pawn too
+    if state.pawn_class ~= class then
+        state.pawn_class = class
+        log(string.format("leader %s, the controller's pawn %s", class,
+            address_of(pawn) == address_of(safe(function() return state.controller.Pawn end)) and "is the same" or "is another"))
+    end
+    if class:match("^PC%d%d%d%d") then return pawn end
     return nil
 end
 
@@ -359,7 +367,8 @@ end)
 local function show_notice(text)
     local api = safe(StaticFindObject, "/Script/EndGame.Default__EndMenuAPI")
     if not valid(api) then return log("no menu API for: " .. text) end
-    local ok, err = pcall(function() api:AddMessageLog_AnyThread(0, text, 0, 0, 0) end)
+    local ok, err = pcall(function() api:AddMessageLog_AnyThread(0, text, 0)   -- icon, text, effect: two arguments fewer than Rebirth
+     end)
     log("notice " .. text .. (ok and "" or " (call failed " .. tostring(err) .. ")"))
 end
 if settings.range_key ~= "" and Key[settings.range_key] then

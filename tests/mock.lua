@@ -28,7 +28,11 @@ function W.distances(path)
     return a.AttenuationShapeExtents.X, a.FalloffDistance
 end
 W.objects["/Script/EndGame.Default__EndMenuAPI"] = object("EndMenuAPI",
-    {AddMessageLog_AnyThread = function(_, icon, text) W.notice = text end})
+    {AddMessageLog_AnyThread = function(_, ...)
+        assert(select("#", ...) == 3, "wrong argument count")   -- as the game's own: icon, text, effect
+        W.notice = select(2, ...)
+    end})
+W.objects["/Script/EndGame.Default__EndPartyAPI"] = object("EndPartyAPI", {GetPartyLeader = function() return W.leader end})
 StaticFindObject = function(path) return W.objects[path] end
 FindAllOf = function() return {} end
 NotifyOnNewObject = function(_, f) W.notify[#W.notify + 1] = f end
@@ -47,10 +51,12 @@ function W.load(pawn_class)
         {K2_GetComponentRotation = function() return {Yaw = 30} end})})
     W.pawn.K2_GetActorLocation = function() return {X = 0, Y = 0, Z = 0} end
     W.view = cam
+    W.leader = pawn_class == nil and W.pawn or nil   -- none at the title screen
+    W.other = object("PC0000_00_Cloud_Standard_C")    -- the second Cloud
     local manager = object("PlayerCameraManager", {GetCameraRotation = function() return {Yaw = 120} end,
         GetCameraLocation = function() return {X = 300, Y = 0, Z = 0} end})
     manager.ViewTarget = setmetatable({}, {__index = function() return W.view end})
-    W.controller = object("PlayerController", {Pawn = W.pawn, PlayerCameraManager = manager,
+    W.controller = object("PlayerController", {Pawn = W.second and W.other or W.pawn, PlayerCameraManager = manager,
         SetAudioListenerOverride = function(_, root, at, rot) W.listener = {root = root, yaw = rot.Yaw, roll = rot.Roll} end,
         ClearAudioListenerOverride = function() W.listener = nil end})
     for _, h in ipairs(W.hooks["/Script/Engine.PlayerController:ClientRestart"]) do
