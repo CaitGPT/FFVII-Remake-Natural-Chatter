@@ -17,7 +17,7 @@ has been seen in the running game yet.** [data] = its tables and assets, [code] 
 - The crowd's grunts and gasps (`Character/Mob/VO_M*0000_00_*_Standard_voice_*`, 48 a language) carry
   `Character/Voice_Mob_Look_Attenuation`, as in Rebirth. [data]
 - A repeat waits `TimeBeforeRepeat` plus up to `RepeatRandomBias`, from the `EventPriorityDistance` row its action names.
-  1,412 actions name a repeating row; 1,090 of them name `priDistTown_eclTypeFreeTalkLogRepeat` (8 s). [data]
+  Over all 17 action tables, 1,249 actions name a repeating row; 1,090 of them name `priDistTown_eclTypeFreeTalkLogRepeat` (8 s). [data]
 
 | Asset | Full volume to | Silent from | Same as Rebirth |
 |---|---|---|---|
