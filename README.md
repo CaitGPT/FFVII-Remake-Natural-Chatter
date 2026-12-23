@@ -39,9 +39,10 @@ others when the game starts.
 
 ## Tested
 
-In the game on the Epic Games version, with UE4SS 4.0.0 and its bundled mods off: the Sector 7 slums, Wall Market, the opening of
+In the game on the Epic Games version, with UE4SS 4.0.0: the Sector 7 slums, Wall Market, the opening of
 chapter 1, a boss fight with three party members, and a 32-minute session with 17 loads. No crash with this version. It uses 0.9 ms
-of the game's time each second.
+of the game's time each second. We also followed the install steps above with the official downloads, and the mod worked beside UE4SS's
+bundled mods.
 
 Not tested: the Steam version, INTERmission, a controller, and chapters 2, 14 and 15.
 

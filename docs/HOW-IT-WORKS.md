@@ -85,6 +85,8 @@ quieter of two plays (people nearby kept talking):
 - **Stability:** 32 minutes with the players' settings (17 loads, 9 conversations, 8 range changes) without a crash or an
   error, on the build with the fix. A start with none of our other tools loaded worked the same. Earlier builds had two
   crash records on 2026-12-22: the one above, and one while closing the game. None since.
+- **Install** (2026-12-23): the release zip on a fresh UE4SS 4.0.0, set up from the official downloads as the README says, bundled
+  mods on. The three ranges read back right, the range key worked, and the game closed cleanly all three times.
 
 Not checked: the scene after a change of character with the fix in the game itself (the second boss fight ended on Cloud),
 chapters 2, 14 and 15, a pad, a second PC, the longer ranges by ear, and whether a line whose voice was dropped stays
