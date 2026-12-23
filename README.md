@@ -28,7 +28,8 @@ You need UE4SS 4.0.0 set up for Remake. If you already have it, go to step 4.
    files there.
 3. Open `End\Binaries\Win64\ue4ss\UE4SS-settings.ini` and change `HookLoadMap = 1` to `HookLoadMap = 0`. The author of another
    Remake mod reports a crash at every exit without this.
-4. Extract the mod's zip into the game folder (the one that contains `End`). It adds the `NaturalChatter` folder in
+4. Download the mod from [Nexus Mods](https://www.nexusmods.com/finalfantasy7remake/mods/2320) or the
+   [releases](https://github.com/CaitGPT/FFVII-Remake-Natural-Chatter/releases) here. Extract its zip into the game folder (the one that contains `End`). It adds the `NaturalChatter` folder in
    `End\Binaries\Win64\ue4ss\Mods` and `NaturalChatter_P.pak` in `End\Content\Paks\~mods`.
 
 To uninstall, delete that folder and that file.
