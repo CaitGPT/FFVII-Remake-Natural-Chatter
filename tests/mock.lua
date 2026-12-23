@@ -63,6 +63,9 @@ function W.load(pawn_class)
     W.controller = object("PlayerController", {Pawn = W.second and W.other or W.pawn, PlayerCameraManager = manager,
         SetAudioListenerOverride = function(_, root, at, rot) W.listener = {root = root, yaw = rot.Yaw, roll = rot.Roll} end,
         ClearAudioListenerOverride = function() W.listener = nil end})
+    W.restart()
+end
+function W.restart()   -- a load, or another character in the same controller's hands
     for _, h in ipairs(W.hooks["/Script/Engine.PlayerController:ClientRestart"]) do
         local arg = {get = function() return W.controller end}
         h[1](arg)

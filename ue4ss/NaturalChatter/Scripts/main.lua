@@ -154,7 +154,9 @@ pcall(RegisterHook, "/Script/Engine.PlayerController:ClientRestart", function() 
     local fresh = logic.parse_settings(read_file(MOD_DIR .. "settings.txt"))
     for _, k in ipairs({"range_m", "asset_inner_cm", "asset_falloff_cm", "crowd_range_m"}) do settings[k] = fresh[k] end
     assets_after_load()
-    state.fast, state.listener_on = nil, nil   -- objects from before the load may be freed: full check first
+    -- Also on every change of character in a fight. Objects from before may be freed: full check first. The override itself
+    -- stays where it was, so it is remembered: a scene that starts now must still hand the listener back to the camera.
+    state.fast, state.listener_on = nil, state.listener_on and "before"
 end)
 
 -- The character you control. Not the controller's Pawn: Remake can have a second Cloud there (seen at the title screen).

@@ -113,6 +113,15 @@ class Mod(unittest.TestCase):
         W.run(3)
         self.assertIsNotNone(W.listener)
 
+    def test_scene_after_a_change_of_character(self):
+        W = self.start()
+        W.load()
+        W.run(3)
+        W.control = False                                    # a fight ends in a scene, and the controller gets Cloud back
+        W.restart()
+        W.run(3)
+        self.assertIsNone(W.listener)
+
     def test_older_ue4ss(self):
         W = self.start(lua="LoopInGameThreadWithDelay = nil")
         self.assertEqual(W.loop_kind, "async")

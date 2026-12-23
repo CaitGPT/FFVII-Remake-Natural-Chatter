@@ -71,11 +71,21 @@ quieter of two plays (people nearby kept talking):
   used other assets and were left alone. The same exchanges played on the same walk with the mod and without.
 - **Repeats**, standing among the same people: every 17 to 20 s without the pak, 93 s with it (one repeat seen).
 - **Scenes:** the listener went back to the camera within a second or so of a conversation starting, and to Cloud after it.
+- **Fights** (2026-12-23: the first guards of chapter 1, then Abzu in chapter 10): the game says the player has control, so
+  the listener stays on the character you control. It followed every change of character, also when Cloud was knocked out
+  and Tifa took over. The pause screen, the command menu and a limit break changed nothing. Enemy and party voices use
+  their own assets and keep the game's range. Standing still under fire with the music off, the average level was 1 to 2 dB
+  lower than with the game's own listener. Left and right follow the way the character faces, not the camera, as in town.
+- **A scene right after a change of character:** the listener stayed on the character through the scene after Abzu, for
+  11 s. The game restarts the controller on such a change, and the mod forgot that its override was still set. Fixed, with
+  an offline test that fails on the old code.
 - **Range key:** steps, saves, and shows a line in the game's message log.
-- **Cost:** 0.1 ms of game-thread time a second when nothing loads; about 1 ms a second on average with a load every
-  minute, longest single step 13 ms, right after a load.
-- **Stability:** the final build ran 10 and a half minutes over eight loads with no crash. Earlier builds had two crash
-  records: the one above, and one while closing the game. The last two closes were clean.
+- **Cost:** 0.1 to 0.2 ms of game-thread time a second when nothing loads; 0.9 ms a second on average over 32 minutes with a
+  load every two minutes. The longest single step was 33 ms, once, right after the start; 16 ms after a load.
+- **Stability:** 32 minutes with the players' settings (17 loads, 9 conversations, 8 range changes) without a crash or an
+  error, on the build with the fix. A start with none of our other tools loaded worked the same. Earlier builds had two
+  crash records on 2026-12-22: the one above, and one while closing the game. None since.
 
-Not checked: battles, chapters other than 3, 9 and the opening of 4, a pad, a second PC, the longer ranges by ear, and
-whether a line whose voice was dropped stays silent when you walk up to it.
+Not checked: the scene after a change of character with the fix in the game itself (the second boss fight ended on Cloud),
+chapters 2, 14 and 15, a pad, a second PC, the longer ranges by ear, and whether a line whose voice was dropped stays
+silent when you walk up to it.
