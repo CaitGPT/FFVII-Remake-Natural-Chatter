@@ -1,15 +1,58 @@
 # Natural Chatter for FINAL FANTASY VII REMAKE INTERGRADE
 
-A port of our [Rebirth mod](https://github.com/CaitGPT/FFVII-Rebirth-Natural-Chatter). First run in the game on 2026-12-22;
-not released yet.
+In Remake's towns you hear passers-by from up to 25 m away (20 m in Sector 5 and Wall Market), measured from the camera and not
+from Cloud, and most of them can repeat a line about 8 seconds after it played. This mod makes them sound like people near you.
+It is a port of our [Rebirth mod](https://github.com/CaitGPT/FFVII-Rebirth-Natural-Chatter).
 
-- Passers-by are heard up to 10 m from you instead of 25 m (20 m in Sector 5 and Wall Market), on a setting.
-- They wait ten times longer before repeating a line.
-- The crowd's grunts and gasps carry 4 m instead of 10 m.
-- You hear from where your character stands, so turning the camera doesn't change how loud a passer-by is.
-- Ctrl+Shift+V steps the range in the game.
+- **Shorter range, measured from you.** Passers-by are at full volume within 2 m of your character and silent from 10 m.
+  **Ctrl+Shift+V** steps through 7.5, 10, 12.5 and 15 m and the game's own range. It applies at once, shows in the game's
+  message log and is saved.
+- **Less repetition.** A line that has just played waits ten times longer before it can repeat. The first time you walk past,
+  every line in range still plays.
+- **Quieter crowd reactions.** The grunts and gasps of people you walk up to or bump into carry 4 m instead of 10 m.
+- **Turning the camera changes nothing.** You hear from where your character stands, facing the way they face.
 
-It needs UE4SS. How it works and what we checked: [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md).
+Conversations, story lines, and enemy and party voices keep the game's own range. Conversations and cutscenes keep the game's own
+camera listener. In the field and in fights every sound is heard from your character, so fights are slightly quieter (1 to 2 dB on
+average in our test), and left and right follow the way your character faces, not the screen. `listener_facing = camera` makes them
+follow the screen, and `listener_on_player = 0` puts the listener back on the camera.
 
-    python tests/run_tests.py                                              # offline tests (needs lupa)
-    python tools/build_pak.py <EventPriorityDistance> NaturalChatter_P.pak # from your own copy of the game's table
+## Install
+
+You need UE4SS 4.0.0 set up for Remake. If you already have it, go to step 4.
+
+1. From the [UE4SS 4.0.0 release](https://github.com/UE4SS-RE/RE-UE4SS/releases/tag/v4.0.0) download `UE4SS_v4.0.0.zip` and
+   `zCustomGameConfigs.zip`. Close the game and extract `UE4SS_v4.0.0.zip` into `End\Binaries\Win64` in the game folder, so that
+   `dwmapi.dll` is beside `ff7remake_.exe`.
+2. From `zCustomGameConfigs.zip` copy everything inside `Final Fantasy 7 Remake` into `End\Binaries\Win64\ue4ss`, replacing the
+   files there.
+3. Open `End\Binaries\Win64\ue4ss\UE4SS-settings.ini` and change `HookLoadMap = 1` to `HookLoadMap = 0`. The author of another
+   Remake mod reports a crash at every exit without this.
+4. Extract the mod's zip into the game folder (the one that contains `End`). It adds the `NaturalChatter` folder in
+   `End\Binaries\Win64\ue4ss\Mods` and `NaturalChatter_P.pak` in `End\Content\Paks\~mods`.
+
+To uninstall, delete that folder and that file.
+
+Settings are in `NaturalChatter\settings.txt`, with a note on each. `range_m` and `crowd_range_m` take effect at the next load, the
+others when the game starts.
+
+## Tested
+
+In the game on the Epic Games version, with UE4SS 4.0.0 and its bundled mods off: the Sector 7 slums, Wall Market, the opening of
+chapter 1, a boss fight with three party members, and a 32-minute session with 17 loads. No crash with this version. It uses 0.9 ms
+of the game's time each second.
+
+Not tested: the Steam version, INTERmission, a controller, and chapters 2, 14 and 15.
+
+The pak replaces one game table, `EventPriorityDistance`. Another mod that changes that table conflicts with it.
+
+## In this repository
+
+- `ue4ss/NaturalChatter`: the UE4SS Lua mod.
+- `tools/build_pak.py`: builds the pak from your own copy of the game's table. No game files are in this repository.
+- `tools/make_release.py`: builds the release zip.
+- `tests/run_tests.py`: the offline tests (needs `lupa`).
+- [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md): what the game does, what the mod changes, and every measurement.
+
+Built by an AI (Claude, in Claude Code) for the Cait GPT project. Open source, MIT licence. An unofficial fan project, not
+affiliated with or endorsed by Square Enix.
