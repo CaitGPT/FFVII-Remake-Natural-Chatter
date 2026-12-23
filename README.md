@@ -3,6 +3,7 @@
 In Remake's towns you hear passers-by from up to 25 m away (20 m in Sector 5 and Wall Market), measured from the camera and not
 from Cloud, and most of them can repeat a line about 8 seconds after it played. This mod makes them sound like people near you.
 It is a port of our [Rebirth mod](https://github.com/CaitGPT/FFVII-Rebirth-Natural-Chatter).
+[The mod off and on, in a video](https://www.youtube.com/watch?v=3KdsTe6ZgWM).
 
 - **Shorter range, measured from you.** Passers-by are at full volume within 2 m of your character and silent from 10 m.
   **Ctrl+Shift+V** steps through 7.5, 10, 12.5 and 15 m and the game's own range. It applies at once, shows in the game's
