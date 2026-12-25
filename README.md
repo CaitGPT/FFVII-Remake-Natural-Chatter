@@ -53,7 +53,7 @@ The pak replaces one game table, `EventPriorityDistance`. Another mod that chang
 
 - `ue4ss/NaturalChatter`: the UE4SS Lua mod.
 - `tools/build_pak.py`: builds the pak from your own copy of the game's table. No game files are in this repository.
-- `tools/make_release.py`: builds the release zip.
+- `tools/make_release.py`: builds the release zip. `tools/vortex_override.py` writes its install instructions for Vortex.
 - `tests/run_tests.py`: the offline tests (needs `lupa`).
 - [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md): what the game does, what the mod changes, and every measurement.
 

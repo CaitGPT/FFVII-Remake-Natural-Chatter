@@ -7,6 +7,8 @@ import sys
 import zipfile
 from pathlib import Path
 
+import vortex_override
+
 NAME = "NaturalChatter"
 
 
@@ -30,6 +32,7 @@ def main():
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
         for source, path in files:
             z.write(source, path)
+        z.writestr(vortex_override.NAME, vortex_override.instructions([path for _, path in files]))
     print(target, target.stat().st_size, hashlib.sha256(target.read_bytes()).hexdigest())
     with zipfile.ZipFile(target) as z:
         for i in z.infolist():

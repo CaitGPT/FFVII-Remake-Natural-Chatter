@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1
+
+The download now carries install instructions for Vortex (1.14 or later). Vortex installed only the pak and left out the UE4SS part of
+the mod. The mod itself is unchanged.
+
 ## 1.0.0
 
 First release for FINAL FANTASY VII REMAKE INTERGRADE, a port of our Rebirth mod. Passers-by are heard up to 10 m from your

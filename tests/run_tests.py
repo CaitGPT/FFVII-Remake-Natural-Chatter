@@ -199,5 +199,19 @@ class Pak(unittest.TestCase):
         self.assertEqual(hashlib.sha1(out[at:at + size]).digest(), out[-20:])
 
 
+class VortexInstructions(unittest.TestCase):
+    def test_every_file_goes_to_its_place_in_the_game_folder(self):
+        import json
+        import vortex_override
+        pak = "End/Content/Paks/~mods/NaturalChatter_P.pak"
+        folder = "End/Binaries/Win64/ue4ss/Mods/NaturalChatter/"
+        got = json.loads(vortex_override.instructions([pak, folder + "Scripts/main.lua", "README-NaturalChatter.txt"]))
+        self.assertEqual({i["source"]: i["destination"] for i in got if i["type"] == "copy"}, {
+            pak.replace("/", "\\"): pak.replace("/", "\\"),
+            (folder + "Scripts/main.lua").replace("/", "\\"): (folder + "Scripts/main.lua").replace("/", "\\"),
+            "README-NaturalChatter.txt": (folder + "README-NaturalChatter.txt").replace("/", "\\")})
+        self.assertEqual(got[-1], {"type": "setmodtype", "value": "dinput"})
+
+
 if __name__ == "__main__":
     unittest.main()
