@@ -33,7 +33,10 @@ You need UE4SS 4.0.0 set up for Remake. If you already have it, go to step 4.
    [releases](https://github.com/CaitGPT/FFVII-Remake-Natural-Chatter/releases) here. Extract its zip into the game folder (the one that contains `End`). It adds the `NaturalChatter` folder in
    `End\Binaries\Win64\ue4ss\Mods` and `NaturalChatter_P.pak` in `End\Content\Paks\~mods`.
 
-To uninstall, delete that folder and that file.
+**With Vortex** (1.14 or later): do steps 1 to 3 by hand, then install the mod's zip in Vortex instead of step 4. If you change the
+range in the game, Vortex can report that `settings.txt` was changed outside Vortex: keep the changed file.
+
+To uninstall, delete that folder and that file, or remove the mod in Vortex.
 
 Settings are in `NaturalChatter\settings.txt`, with a note on each. `range_m` and `crowd_range_m` take effect at the next load, the
 others when the game starts.
@@ -44,6 +47,8 @@ In the game on the Epic Games version, with UE4SS 4.0.0: the Sector 7 slums, Wal
 chapter 1, a boss fight with three party members, and a 32-minute session with 17 loads. No crash with this version. It uses 0.9 ms
 of the game's time each second. We also followed the install steps above with the official downloads, and the mod worked beside UE4SS's
 bundled mods.
+
+Vortex 2.12.0 put every file of version 1.0.1 in its place in a test folder; we have not started the game after a Vortex install.
 
 Not tested: the Steam version, INTERmission, a controller, and chapters 2, 14 and 15.
 
