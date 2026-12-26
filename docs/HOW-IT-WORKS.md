@@ -73,7 +73,8 @@ Read from the Epic copy's packages and executable (`ff7remake_.exe`, SHA-256 `64
 - **Voices that never fade.** The action that starts a passer-by's line names a distance rule (`EventPriorityDeclineID`), and
   with it the line gets the short passer-by asset. Some background talk names none and falls back to the area's asset: in
   Wall Market full to 8 m, then a fade over 2 km. The three women are `act080_SLU5B_60_FT_0030`. `tools/build_lines.py` lists
-  every such line spoken by a passer-by, guard or employee, 367 in all, in `Scripts/lines.lua`; named characters are left out.
+  every such line spoken by a passer-by, guard or employee in `Scripts/lines.lua`, 277 in all, and 90 more whose rule is an
+  unusual one, in case it gives no fade either [not checked]. Named characters are left out.
   About twice a second the mod looks at the people within 30 m. If one is saying a listed line, `AdjustVolume` follows the
   distance, five times a second until the line ends. A line that has the passer-by asset after all is left alone.
   - Running past the women with the fix: -8 dB beside them, silent from 10 m. With the game's own range: -16 dB at 10 m and beyond.
