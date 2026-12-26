@@ -14,7 +14,7 @@ It is a port of our [Rebirth mod](https://github.com/CaitGPT/FFVII-Rebirth-Natur
 - **Turning the camera changes nothing.** You hear from where your character stands, facing the way they face.
 
 Conversations, story lines, and enemy and party voices keep the game's own range. Conversations and cutscenes keep the game's own
-camera listener. In the field and in fights every sound is heard from your character, so fights are slightly quieter (1 to 2 dB on
+camera listener, and so do menus with a stage of their own, such as weapon upgrades. In the field and in fights every sound is heard from your character, so fights are slightly quieter (1 to 2 dB on
 average in our test), and left and right follow the way your character faces, not the screen. `listener_facing = camera` makes them
 follow the screen, and `listener_on_player = 0` puts the listener back on the camera.
 
@@ -43,14 +43,14 @@ others when the game starts.
 
 ## Tested
 
-In the game on the Epic Games version, with UE4SS 4.0.0: the Sector 7 slums, Wall Market, the opening of
-chapter 1, a boss fight with three party members, and a 32-minute session with 17 loads. No crash with this version. It uses 0.9 ms
-of the game's time each second. We also followed the install steps above with the official downloads, and the mod worked beside UE4SS's
+In the game on the Epic Games version, with UE4SS 4.0.0: the Sector 7 slums, Wall Market (also in chapter 14), the opening of
+chapter 1, a boss fight with three party members, and a 32-minute session with 17 loads (version 1.0.0). No crash since the first
+release. Version 1.0.2 uses about 3 ms of the game's time each second in a busy street. We also followed the install steps above with the official downloads, and the mod worked beside UE4SS's
 bundled mods.
 
 Vortex 2.12.0 put every file of version 1.0.1 in its place in a test folder; we have not started the game after a Vortex install.
 
-Not tested: the Steam version, INTERmission, a controller, and chapters 2, 14 and 15.
+Not tested: the Steam version, INTERmission, a controller, and chapters 2 and 15.
 
 The pak replaces one game table, `EventPriorityDistance`. Another mod that changes that table conflicts with it.
 
@@ -58,6 +58,7 @@ The pak replaces one game table, `EventPriorityDistance`. Another mod that chang
 
 - `ue4ss/NaturalChatter`: the UE4SS Lua mod.
 - `tools/build_pak.py`: builds the pak from your own copy of the game's table. No game files are in this repository.
+- `tools/build_lines.py`: lists the passer-by lines the game starts without a distance of their own.
 - `tools/make_release.py`: builds the release zip. `tools/vortex_override.py` writes its install instructions for Vortex.
 - `tests/run_tests.py`: the offline tests (needs `lupa`).
 - [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md): what the game does, what the mod changes, and every measurement.

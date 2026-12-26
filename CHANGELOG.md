@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.2
 
 - The weapon upgrade menu's sounds play again: a new sub-core appearing, and unlocking something with SP.
 - `listener_facing = centre` no longer pans passers-by who stand beside or behind you. `center` works too.
