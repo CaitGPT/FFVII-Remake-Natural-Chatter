@@ -16,13 +16,16 @@ def main():
     version, pak, readme, out = sys.argv[1:]
     repo = Path(__file__).resolve().parent.parent
     mod = repo / "ue4ss" / NAME
-    settings = (mod / "settings.txt").read_text(encoding="utf-8")
+    settings = (mod / "Scripts" / "default_ini.lua").read_text(encoding="utf-8")
     for line in ("enabled = 1", "range_m = 10", "crowd_range_m = 4", "probe = 0", "log = 0", "cost = 0"):
         if line not in settings.split("\n"):
-            raise SystemExit("settings.txt is not the players' version: no line " + repr(line))
+            raise SystemExit("default_ini.lua is not the players' version: no line " + repr(line))
+    for name in ("settings.txt", "NaturalChatter.ini"):   # an update would replace the player's
+        if (mod / name).exists():
+            raise SystemExit("must not be in the download: %s" % (mod / name))
     files = [(Path(pak), "End/Content/Paks/~mods/%s_P.pak" % NAME)]
     scripts = sorted("Scripts/" + path.name for path in (mod / "Scripts").glob("*.lua"))
-    for name in ["enabled.txt", "settings.txt"] + scripts:
+    for name in ["enabled.txt", "reFramework.json"] + scripts:
         files.append((mod / name, "End/Binaries/Win64/ue4ss/Mods/%s/%s" % (NAME, name)))
     files += [(Path(readme), "README-%s.txt" % NAME), (repo / "LICENSE", "LICENSE-%s.txt" % NAME),
               (repo / "CHANGELOG.md", "CHANGELOG-%s.md" % NAME)]

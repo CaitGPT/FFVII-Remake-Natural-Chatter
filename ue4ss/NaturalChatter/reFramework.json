@@ -1,0 +1,62 @@
+{
+    "schemaVersion": 2,
+    "id": "caitgpt.natural-chatter-remake",
+    "name": "Natural Chatter",
+    "description": "How far you hear people in the street, and from where.",
+    "author": "CaitGPT",
+    "config": {
+        "file": "NaturalChatter.ini",
+        "section": "NaturalChatter"
+    },
+    "settings": [
+        {
+            "id": "enabled",
+            "label": "Enabled",
+            "help": "Off: the game's own ranges and listener. Lines still wait longer before they repeat.",
+            "default": true,
+            "apply": "live"
+        },
+        {
+            "id": "listener_on_player",
+            "label": "Hear from your character",
+            "help": "On: sounds are heard from where your character stands. Off: from the camera, as the game does it.",
+            "default": true,
+            "apply": "live"
+        },
+        {
+            "id": "listener_facing",
+            "label": "Sound direction",
+            "help": "Left and right follow your character's body (Cloud), the screen (Camera) or nothing (Centre). Needs Hear from your character.",
+            "default": "Cloud",
+            "choices": ["Cloud", "Camera", "Centre"],
+            "apply": "live"
+        },
+        {
+            "id": "range_m",
+            "label": "Passer-by range (metres)",
+            "help": "How far away you can hear people talking in the street. 0 is the game's own range, 20 to 25 metres.",
+            "default": 10,
+            "min": 0,
+            "max": 25,
+            "step": 2.5,
+            "apply": "live"
+        },
+        {
+            "id": "crowd_range_m",
+            "label": "Crowd reaction range (metres)",
+            "help": "How far away you can hear gasps and grunts from people you bump into. 0 is the game's own range, 10 metres. -1 turns them off.",
+            "default": 4,
+            "min": -1,
+            "max": 10,
+            "step": 1,
+            "apply": "live"
+        },
+        {
+            "id": "range_key",
+            "label": "Range key (with Ctrl+Shift)",
+            "help": "Ctrl+Shift and this key pick the next passer-by range while you play.",
+            "default": "V",
+            "control": "text"
+        }
+    ]
+}

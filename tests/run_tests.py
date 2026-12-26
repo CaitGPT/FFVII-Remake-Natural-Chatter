@@ -1,5 +1,7 @@
 """Offline tests: the logic, main.lua against a mock game, and the pak builder. Run: python tests/run_tests.py"""
 import hashlib
+import json
+import os
 import pathlib
 import shutil
 import struct
@@ -9,6 +11,7 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MOD = ROOT / "ue4ss" / "NaturalChatter"
+OLD = (ROOT / "tests" / "settings-1.0.2.txt").read_text(encoding="utf-8")   # as 1.0.0 to 1.0.2 had it
 sys.path.insert(0, str(ROOT / "tools"))
 import build_pak  # noqa: E402
 
@@ -22,10 +25,17 @@ def runtime(mod=MOD):
 
 class Logic(unittest.TestCase):
     def setUp(self):
-        self.L = runtime().eval('(require("logic"))')
+        rt = runtime()
+        self.L = rt.eval('(require("logic"))')
+        self.default = rt.eval('(require("default_ini"))')
+
+    def settings(self, text):
+        return dict(self.L.parse_settings(text))
 
     def test_shipped_settings(self):
-        s = self.L.parse_settings((MOD / "settings.txt").read_text(encoding="utf-8"))
+        s = self.L.parse_settings(self.default)
+        self.assertEqual(dict(s), dict(self.L.DEFAULTS))
+        self.assertEqual(self.settings(OLD), self.settings(self.default))
         self.assertEqual((s.enabled, s.listener_on_player, s.probe, s.log, s.cost), (True, True, False, False, False))
         self.assertEqual(tuple(self.L.asset_range(s)), (200, 800))
         self.assertEqual(tuple(self.L.crowd_range(s)), (80, 320))
@@ -41,6 +51,45 @@ class Logic(unittest.TestCase):
     def test_range_key(self):
         self.assertEqual(self.L.next_range("7.5 10 12.5 15 0", 0), 7.5)
         self.assertEqual(self.L.set_range_in_text("# a\nrange_m = 10\nx = 1\n", 12.5), "# a\nrange_m = 12.5\nx = 1\n")
+
+    def test_set_value(self):
+        put = self.L.set_value
+        ini = "; range_m = 1\r\n[NaturalChatter]\r\nRange_M=10   ; mine\r\nx = 1\r\n"
+        self.assertEqual(put(ini, "range_m", "15"), ini.replace("=10 ", "=15 "))
+        self.assertEqual(put("[NaturalChatter]\nx = 1", "range_m", "15"), "[NaturalChatter]\nrange_m = 15\nx = 1")
+        self.assertEqual(put("", "range_m", "15"), "[NaturalChatter]\nrange_m = 15\n")
+        self.assertEqual(put("[NaturalChatter]\nrange_key =\n", "range_key", "B"), "[NaturalChatter]\nrange_key =B\n")
+
+    def test_relinks_ways_of_writing(self):
+        for word, on in (("1", True), ("true", True), ("on", True), ("yes", True), ("0", False), ("false", False), ("off", False), ("no", False)):
+            self.assertEqual(self.settings(f"[NaturalChatter]\nenabled = {word}   ; c\n")["enabled"], on)
+
+    def test_first_ini(self):
+        """Each setting of an old settings.txt, changed one at a time and all together."""
+        new = {"enabled": "0", "listener_on_player": "0", "listener_facing": "camera", "range_m": "12", "crowd_range_m": "-1",
+               "range_key": "B", "range_steps": "5 20 0", "asset_inner_cm": "150", "asset_falloff_cm": "700.5", "probe": "1",
+               "log": "1", "cost": "1"}
+        self.assertEqual(set(new), {line.split(" =")[0] for line in OLD.split("\n") if line[:1].isalpha()})
+        def change(some):
+            return "\n".join(f"{line.split(' =')[0]} = {some[line.split(' =')[0]]}" if line.split(" =")[0] in some else line for line in OLD.split("\n"))
+        for some in [{k: v} for k, v in new.items()] + [new, {}]:
+            old = change(some)
+            ini = self.L.first_ini(self.default, old)
+            self.assertEqual(self.settings(ini), self.settings(old), some)
+            for key, value in some.items():
+                self.assertIn(f"\r\n{key} = {value}\r\n", ini)
+            self.assertEqual(ini.count("\n"), self.default.count("\n"))     # nothing added, nothing lost
+            self.assertNotIn("\n", ini.replace("\r\n", ""))
+
+    def test_first_ini_from_odd_files(self):
+        first = lambda old: self.settings(self.L.first_ini(self.default, old))
+        self.assertEqual(first(None), self.settings(self.default))
+        for old in ("", "range_m = many\nlistener_facing = up\nthing = 1\n", "range_m =\n"):
+            self.assertEqual(first(old), self.settings(self.default))
+        self.assertEqual(first("range_m = 5\r\nrange_m = 7\r\nlistener_facing = Center")["range_m"], 7)
+        self.assertIn("\nlistener_facing = centre\r", self.L.first_ini(self.default, "listener_facing = Center"))
+        self.assertIn("\nrange_key = none\r", self.L.first_ini(self.default, "range_key =\n"))
+        self.assertEqual(first("tick_ms = 100\n")["tick_ms"], 100)          # never in the file, but it was read
 
     def test_centre_in_both_spellings(self):
         for text in ("centre", "center", "Centre"):
@@ -58,24 +107,26 @@ class Mod(unittest.TestCase):
     """main.lua from start-up, in a copy so the range key can write its settings."""
     MOB, SLU, LOOK = "Resident/Voice_Talk_Mob_Attenuation", "Resident/Voice_Talk_Mob_SLU5B_Attenuation", "Character/Voice_Mob_Look_Attenuation"
 
-    def start(self, extra="", lua=""):
+    def start(self, extra="", lua="", files=None):
+        """extra: settings changed in the default NaturalChatter.ini. files: the settings files there instead."""
         self.dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.dir.cleanup)
         self.mod = pathlib.Path(self.dir.name) / "NaturalChatter"
         shutil.copytree(MOD, self.mod)
-        path = self.mod / "settings.txt"
-        text = path.read_text(encoding="utf-8")
+        self.ini = self.mod / "NaturalChatter.ini"
+        text = runtime().eval('(require("default_ini"))')
         for line in extra.split():
             key = line.split("=")[0]
             text = "\n".join(line if row.startswith(key + " ") else row for row in text.split("\n"))
-        path.write_text(text, encoding="utf-8", newline="\n")
+        for name, content in ({"NaturalChatter.ini": text} if files is None else files).items():
+            (self.mod / name).write_text(content, encoding="utf-8", newline="")
         rt = runtime(self.mod)
         rt.execute((ROOT / "tests" / "mock.lua").read_text(encoding="utf-8"))
         rt.execute(lua)
         self.addCleanup(lambda: rt.execute("if io and W.close then W.close() end collectgarbage()"))
         rt.eval("function(s) local f, e = load(s, '@main.lua') if not f then error(e) end f() end")(
             (self.mod / "Scripts" / "main.lua").read_text(encoding="utf-8"))
-        self.W = rt.globals().W
+        self.rt, self.W = rt, rt.globals().W
         return self.W
 
     def d(self, path):
@@ -154,9 +205,156 @@ class Mod(unittest.TestCase):
         W.binds["V"]()
         self.assertEqual(self.d(self.SLU), (250, 1000))
         self.assertIn("12.5 m", W.notice)
-        self.assertIn("\nrange_m = 12.5\n", (self.mod / "settings.txt").read_text(encoding="utf-8"))
+        self.assertIn("\nrange_m = 12.5\n", self.read())
         W.binds["V"](), W.binds["V"]()                          # 15, then 0: the game's own
         self.assertEqual((self.d(self.MOB), self.d(self.SLU)), ((500, 2000), (200, 1800)))
+
+    def read(self):
+        return self.ini.read_bytes().decode("utf-8")
+
+    def page(self, key, value):
+        """What reLink does when the player changes a row: only the value is replaced."""
+        import re
+        text, n = re.subn(rf"(?m)^{key} *= *[^\r\n]*", f"{key} = {value}", self.read())
+        self.assertEqual(n, 1)
+        self.ini.write_bytes(text.encode("utf-8"))
+
+    def test_first_start(self):
+        W = self.start(files={})
+        self.assertEqual(self.read(), runtime().eval('(require("default_ini"))').replace("\n", "\r\n"))
+        W.load()
+        W.run(3)
+        self.assertEqual(self.d(self.MOB), (200, 800))
+
+    def test_first_start_with_an_old_settings_file(self):
+        old = OLD.replace("range_m = 10\n", "range_m = 15\n").replace("facing = cloud", "facing = camera")
+        W = self.start(files={"settings.txt": old})
+        self.assertIn("\r\nrange_m = 15\r\n", self.read())
+        self.assertIn("\r\nlistener_facing = camera\r\n", self.read())
+        self.assertEqual((self.mod / "settings.txt").read_bytes().decode("utf-8"), old)      # untouched
+        W.load()
+        W.run(3)
+        self.assertEqual((self.d(self.MOB), W.listener.yaw), ((300, 1200), 90))
+
+    def test_old_settings_file_counts_once(self):
+        mine = runtime().eval('(require("default_ini"))').replace("range_m = 10\n", "range_m = 12.5\n")
+        W = self.start(files={"settings.txt": OLD.replace("range_m = 10\n", "range_m = 15\n"), "NaturalChatter.ini": mine})
+        self.assertEqual(self.read(), mine)
+        self.assertIsNone(W.opened["settings.txt"])
+        W.load()
+        W.run(3)
+        self.assertEqual(self.d(self.MOB), (250, 1000))
+
+    def test_a_locked_file_is_not_replaced(self):
+        mine = "[NaturalChatter]\nrange_m = 12.5\n"
+        W = self.start(files={"NaturalChatter.ini": mine}, lua='W.locked = "NaturalChatter.ini"')
+        self.assertEqual(self.read(), mine)
+        W.load()
+        W.binds["V"]()                                       # nothing to save to, but it still works
+        self.assertEqual((self.read(), self.d(self.MOB)), (mine, (250, 1000)))
+        W.locked = None
+        W.load()
+        W.run(3)
+        self.assertEqual(self.d(self.MOB), (250, 1000))
+        self.assertEqual(self.read(), mine)
+
+    def test_an_empty_file_is_written_again(self):
+        self.start(files={"NaturalChatter.ini": ""})
+        self.assertIn("range_m = 10", self.read())
+
+    def test_page_changes_at_once(self):
+        W = self.start()
+        W.load()
+        W.run(3)
+        W.menu_open = True
+        self.page("range_m", 15)
+        W.run(1.2)
+        self.assertEqual((self.d(self.MOB), self.d(self.SLU), self.d(self.LOOK)), ((300, 1200), (300, 1200), (80, 320)))
+        self.page("crowd_range_m", -1)
+        W.run(1.2)
+        self.assertEqual(self.d(self.LOOK), (1, 1))
+        self.page("listener_facing", "Centre")
+        W.run(1.2)
+        self.assertEqual((W.listener.roll, W.panned(self.MOB)), (90, False))
+        self.page("listener_facing", "Camera")
+        W.run(1.2)
+        self.assertEqual((W.listener.roll, W.listener.yaw, W.panned(self.MOB)), (0, 90, True))
+        self.page("listener_on_player", 0)
+        W.run(1.2)
+        self.assertIsNone(W.listener)
+        self.page("listener_on_player", 1)
+        W.run(1.2)
+        self.assertIsNotNone(W.listener)
+        self.page("enabled", 0)
+        W.run(1.2)
+        self.assertEqual([self.d(p) for p in (self.MOB, self.SLU, self.LOOK)], [(500, 2000), (200, 1800), (200, 800)])
+        self.assertIsNone(W.listener)
+        self.page("enabled", 1)
+        W.run(1.2)
+        self.assertEqual((self.d(self.MOB), self.d(self.LOOK)), ((300, 1200), (1, 1)))
+        self.assertIsNotNone(W.listener)
+
+    def test_a_change_just_before_the_menu_closes(self):
+        W = self.start()
+        W.load()
+        W.run(3)
+        W.menu_open = True
+        W.run(1)
+        self.page("range_m", 15)
+        W.menu_open = False
+        W.run(1.2)
+        self.assertEqual(self.d(self.MOB), (300, 1200))
+
+    def test_a_change_at_the_title_screen(self):
+        W = self.start()
+        W.load("TitlePawn_C")
+        W.run(3)
+        self.page("range_m", 15)
+        W.load()
+        W.run(3)
+        self.assertEqual(self.d(self.MOB), (300, 1200))
+
+    def test_no_file_opened_while_playing(self):
+        W = self.start()
+        W.load()
+        W.run(3)
+        before = W.opened["NaturalChatter.ini"]
+        W.run(60)
+        self.assertEqual(W.opened["NaturalChatter.ini"], before)
+        W.menu_open = True
+        W.run(10)
+        self.assertLessEqual(W.opened["NaturalChatter.ini"] - before, 11)
+
+    def test_key_and_page_agree(self):
+        W = self.start()
+        W.load()
+        W.run(3)
+        self.page("range_m", 12.5)                            # not seen by the mod yet
+        W.binds["V"]()
+        self.assertIn("15 m", W.notice)
+        self.assertIn("\nrange_m = 15\n", self.read())
+        self.assertEqual(self.d(self.MOB), (300, 1200))
+        self.page("crowd_range_m", 6)                         # another row: the key's value stays
+        W.menu_open = True
+        W.run(1.2)
+        self.assertEqual((self.d(self.MOB), self.d(self.LOOK)), ((300, 1200), (120, 480)))
+
+    def test_turned_off_from_the_start(self):
+        W = self.start("enabled=0")
+        W.load()
+        W.run(5)
+        W.binds["V"]()
+        self.assertEqual([self.d(p) for p in (self.MOB, self.SLU, self.LOOK)], [(500, 2000), (200, 1800), (200, 800)])
+        self.assertIsNone(W.listener)
+        self.assertEqual((W.searches, W.asset_searches), (None, 0))
+        W.menu_open = True
+        self.page("enabled", 1)
+        W.run(1.2)
+        self.assertEqual((self.d(self.MOB), self.d(self.LOOK)), ((200, 800), (80, 320)))
+        self.assertIsNotNone(W.listener)
+
+    def test_no_key(self):
+        self.assertIsNone(self.start("range_key=none").binds["none"])
 
     def test_listener_at_the_upgrade_menu(self):
         W = self.start()
@@ -215,6 +413,31 @@ class Mod(unittest.TestCase):
             W.run(1)
             self.assertEqual(woman.voice.Sound.AttenuationSettings.Attenuation.bSpatialize, panned)
             self.assertTrue(story.voice.Sound.AttenuationSettings.Attenuation.bSpatialize)
+
+    def test_a_line_without_the_games_fade_and_the_games_listener(self):
+        W = self.start("listener_on_player=0")
+        W.load()
+        W.run(3)
+        woman = W.speaker(self.LINE, 600)
+        W.run(1)
+        self.assertAlmostEqual(woman.voice.gain, 0.5)
+
+    def test_off_gives_a_playing_line_back(self):
+        W = self.start("listener_facing=centre")
+        W.load()
+        W.run(3)
+        woman = W.speaker(self.LINE, 600)
+        own = woman.voice.Sound.AttenuationSettings
+        W.objects["/Game/x/Own.Own"] = own
+        own.GetFullName = self.rt.eval('function() return "SoundAttenuation /Game/x/Own.Own" end')
+        W.run(1)
+        self.assertAlmostEqual(woman.voice.gain, 0.5)
+        self.assertFalse(own.Attenuation.bSpatialize)
+        W.menu_open = True
+        self.page("enabled", 0)
+        W.run(2)
+        self.assertEqual(woman.voice.gain, 1)
+        self.assertTrue(own.Attenuation.bSpatialize)
 
     def test_no_search_with_the_games_range(self):
         W = self.start("range_m=0")
@@ -287,6 +510,31 @@ class VortexInstructions(unittest.TestCase):
         self.assertEqual(got[-1], {"type": "setmodtype", "value": "dinput"})
 
 
+class Page(unittest.TestCase):
+    """reFramework.json, the page in reLink for Remake."""
+    PATH = MOD / "reFramework.json"
+
+    def test_defaults_and_live(self):
+        logic = runtime().eval('(require("logic"))')
+        page, live = json.loads(self.PATH.read_text(encoding="utf-8")), set(logic.LIVE.values())
+        for s in page["settings"]:
+            default = logic.DEFAULTS[s["id"]]
+            self.assertEqual(s["default"].lower() if isinstance(default, str) and s["id"] != "range_key" else s["default"], default)
+            self.assertEqual(s.get("apply") == "live", s["id"] in live, s["id"])
+            self.assertLessEqual(len(s["label"]), 40)          # reLink cuts longer ones
+            self.assertLessEqual(len(s["help"]), 160)
+        for step in str(logic.DEFAULTS.range_steps).split():   # the key's steps are in the page's list
+            row = next(s for s in page["settings"] if s["id"] == "range_m")
+            self.assertEqual((float(step) - row["min"]) % row["step"], 0)
+            self.assertLessEqual(float(step), row["max"])
+
+    @unittest.skipUnless(os.environ.get("RELINK_TEST"), "RELINK_TEST: the path of reLink for Remake's offline_test.exe")
+    def test_relink_reads_it(self):
+        import subprocess
+        got = subprocess.run([os.environ["RELINK_TEST"], str(self.PATH)], capture_output=True, text=True)
+        self.assertEqual((got.returncode, len(got.stdout.strip().splitlines())), (0, 6), got.stdout)
+
+
 class Release(unittest.TestCase):
     def test_every_script_is_packed(self):
         import re
@@ -299,6 +547,9 @@ class Release(unittest.TestCase):
                             str(ROOT / "README.md"), str(out)], check=True, capture_output=True)
             with zipfile.ZipFile(out / "NaturalChatter-Remake-vtest.zip") as z:
                 packed = {n.rsplit("/", 1)[1] for n in z.namelist() if "/Scripts/" in n}
+                names = {n.rsplit("/", 1)[-1] for n in z.namelist()}
+        self.assertIn("reFramework.json", names)
+        self.assertFalse(names & {"settings.txt", "NaturalChatter.ini"})     # an update must not replace the player's
         needed = set(re.findall(r'require\("(\w+)"\)', (MOD / "Scripts" / "main.lua").read_text(encoding="utf-8")))
         self.assertIn("lines", needed)
         self.assertLessEqual({n + ".lua" for n in needed | {"main"}}, packed)

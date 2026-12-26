@@ -12,15 +12,15 @@ M.DEFAULTS = {
     turn_step_deg = 2,
     -- How far passers-by can be heard, in metres: silent from range_m, full volume within a fifth of it, a straight
     -- fade between. 0 = the game's (full to 5 m, silent from 25 m; Sector 5 and Wall Market 2 m and 20 m).
-    -- Read again at every load.
     range_m = 10,
     -- Advanced: the same range in centimetres. -1 = from range_m.
     asset_inner_cm = -1,
     asset_falloff_cm = -1,
     -- How far the crowd's grunts and gasps can be heard, same shape. 0 = the game's (full to 2 m, silent from 10 m);
-    -- -1 = silent. Read again at every load.
+    -- -1 = silent.
     crowd_range_m = 4,
     -- Ctrl+Shift+<range_key> steps range_m through range_steps (0 = the game's), saves it and applies it at once.
+    -- "none" = no key.
     range_key = "V",
     range_steps = "7.5 10 12.5 15 0",
     -- Development: probe keys, a log beside the scripts, and the mod's own game-thread time every 30 s.
@@ -32,25 +32,31 @@ M.DEFAULTS = {
 
 local function trim(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
 
+-- The settings main.lua takes over while the game runs; the others count from the start of the game.
+M.LIVE = {"enabled", "listener_on_player", "listener_facing", "range_m", "crowd_range_m", "range_steps", "asset_inner_cm",
+    "asset_falloff_cm"}
+
+-- A line's key (in lower case) and value, or nothing. Reads NaturalChatter.ini and the settings.txt of 1.0.2 and earlier.
+local function key_value(line)
+    local key, value = line:match("^%s*([%w_]+)%s*=(.*)$")
+    if key then return key:lower(), trim((value:gsub("[;#].*$", ""))) end
+end
+local ON = {["1"] = true, ["true"] = true, on = true, yes = true}
+
 function M.parse_settings(text)
     local out = {}
     for k, v in pairs(M.DEFAULTS) do out[k] = v end
     if not text then return out end
     for raw in text:gmatch("[^\r\n]+") do
-        local line = trim(raw)
-        if line ~= "" and line:sub(1, 1) ~= "#" then
-            local key, value = line:match("^([%w_]+)%s*=%s*(.-)$")
-            if key and M.DEFAULTS[key] ~= nil then
-                local default = M.DEFAULTS[key]
-                if type(default) == "boolean" then
-                    out[key] = (value == "1" or value:lower() == "true" or value:lower() == "on")
-                elseif type(default) == "number" then
-                    local n = tonumber(value)
-                    if n and n == n then out[key] = n end
-                else
-                    out[key] = value
-                end
-            end
+        local key, value = key_value(raw)
+        local default = M.DEFAULTS[key or ""]
+        if type(default) == "boolean" then
+            out[key] = ON[value:lower()] == true
+        elseif type(default) == "number" then
+            local n = tonumber(value)
+            if n and n == n then out[key] = n end
+        elseif default ~= nil then
+            out[key] = value
         end
     end
     out.listener_facing = out.listener_facing:lower()
@@ -82,18 +88,45 @@ local function number_text(n)
     return (string.format("%.2f", n):gsub("0+$", ""):gsub("%.$", ""))
 end
 
--- settings.txt with its range_m line set to value (added at the end if missing); the rest kept as it is.
-function M.set_range_in_text(text, value)
-    text = text or ""
-    local line = "range_m = " .. number_text(value)
-    local out, n = text:gsub("([\r\n])range_m[ \t]*=[^\r\n]*", "%1" .. line, 1)
-    if n == 0 then
-        out, n = text:gsub("^range_m[ \t]*=[^\r\n]*", line, 1)
+-- The settings text with this key's value replaced, everything else kept as it is, comments and line ends included. A key
+-- that isn't there is added under [NaturalChatter], where reLink looks for it.
+function M.set_value(text, key, value)
+    local found, section = false, nil
+    local out = text:gsub("[^\r\n]+", function(line)
+        local name = key_value(line)
+        if name == key then
+            found = true
+            local head, rest = line:match("^([^=]*=[ \t]*)(.*)$")
+            return head .. value .. (rest:match("[ \t]*[;#].*$") or "")
+        end
+        if not section and line:lower():match("^%s*%[%s*naturalchatter%s*%]") then section = line end
+    end)
+    if found then return out end
+    local eol = text:find("\r\n", 1, true) and "\r\n" or "\n"
+    local line = key .. " = " .. value
+    if section then
+        local _, last = text:find(section, 1, true)
+        return text:sub(1, last) .. eol .. line .. text:sub(last + 1)
     end
-    if n == 0 then
-        out = text .. ((text == "" or text:sub(-1) == "\n") and "" or "\n") .. line .. "\n"
+    return text .. ((text == "" or text:sub(-1) == "\n") and "" or eol) .. "[NaturalChatter]" .. eol .. line .. eol
+end
+
+function M.set_range_in_text(text, value) return M.set_value(text, "range_m", number_text(value)) end
+
+-- The first NaturalChatter.ini: the default one with every value of an older version's settings.txt (nil: there is none).
+function M.first_ini(default, old)
+    local text = default
+    local was = M.parse_settings(old)
+    for line in (old or ""):gmatch("[^\r\n]+") do
+        local key, value = key_value(line)
+        local kind = type(M.DEFAULTS[key or ""])
+        if kind == "boolean" then value = was[key] and "1" or "0"
+        elseif kind == "number" then value = tonumber(value) and value
+        elseif key == "listener_facing" then value = ({cloud = true, camera = true, centre = true})[was[key]] and was[key]
+        elseif key == "range_key" and value == "" then value = "none" end
+        if kind ~= "nil" and value then text = M.set_value(text, key, value) end
     end
-    return out
+    return (text:gsub("\r?\n", "\r\n"))
 end
 
 -- The line shown in the game's message log after the key.

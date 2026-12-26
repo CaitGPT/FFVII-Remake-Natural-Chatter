@@ -125,3 +125,15 @@ quieter of two plays (people nearby kept talking):
 Not checked: the scene after a change of character with the fix in the game itself (the second boss fight ended on Cloud),
 chapters 2, 14 and 15, a pad, a second PC, the longer ranges by ear, and whether a line whose voice was dropped stays
 silent when you walk up to it.
+
+## Settings (1.1.0)
+
+reLink for Remake reads INI files only, so `settings.txt` became `NaturalChatter.ini`. The download has neither: the mod writes the INI
+when there is none, from `Scripts/default_ini.lua` and the values of an old `settings.txt`. An INI that is there but can't be opened is
+left alone.
+
+reLink writes a change to the INI at once. Opening a small file on the game thread usually takes well under a millisecond but can take
+tens of them, so the mod reads the INI only while the game's menu is open (`EndMenuAPI:IsPauseMenuClosed`, once a second), once when it
+closes and once after a load. Ctrl+Shift+V reads the file before it steps and changes only `range_m` in it, as reLink does with its own
+rows. reLink reads the values when Options opens, so a step made with the page open shows when Options is opened again. Tested offline
+only so far.

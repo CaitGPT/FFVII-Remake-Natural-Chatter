@@ -33,13 +33,20 @@ You need UE4SS 4.0.0 set up for Remake. If you already have it, go to step 4.
    [releases](https://github.com/CaitGPT/FFVII-Remake-Natural-Chatter/releases) here. Extract its zip into the game folder (the one that contains `End`). It adds the `NaturalChatter` folder in
    `End\Binaries\Win64\ue4ss\Mods` and `NaturalChatter_P.pak` in `End\Content\Paks\~mods`.
 
-**With Vortex** (1.14 or later): do steps 1 to 3 by hand, then install the mod's zip in Vortex instead of step 4. If you change the
-range in the game, Vortex can report that `settings.txt` was changed outside Vortex: keep the changed file.
+**With Vortex** (1.14 or later): do steps 1 to 3 by hand, then install the mod's zip in Vortex instead of step 4.
 
-To uninstall, delete that folder and that file, or remove the mod in Vortex.
+To uninstall, delete that folder and that file. After removing the mod in Vortex, delete what is left of the folder: your settings.
 
-Settings are in `NaturalChatter\settings.txt`, with a note on each. `range_m` and `crowd_range_m` take effect at the next load, the
-others when the game starts.
+## Settings
+
+The mod writes `NaturalChatter.ini` in its folder at the first start, with a note on each setting. With
+[reLink for Remake](https://github.com/CaitGPT/FFVII-Remake-reLink) installed you can change them in the game, under Options, Mods, and
+they apply at once. Changes made in the file count when you next open the game's menu or load. The range key and the development
+settings count from the next start of the game.
+
+**Updating from 1.0.2 or earlier:** the mod copies your values from `settings.txt` once and leaves that file as it is. It isn't
+used after that, and later updates don't touch your settings. Vortex deletes the old `settings.txt` when it updates the mod, so if you
+changed it, copy it somewhere first and put it back in the `NaturalChatter` folder before you start the game.
 
 ## Tested
 
@@ -60,7 +67,9 @@ The pak replaces one game table, `EventPriorityDistance`. Another mod that chang
 - `tools/build_pak.py`: builds the pak from your own copy of the game's table. No game files are in this repository.
 - `tools/build_lines.py`: lists the passer-by lines the game starts without a distance of their own.
 - `tools/make_release.py`: builds the release zip. `tools/vortex_override.py` writes its install instructions for Vortex.
-- `tests/run_tests.py`: the offline tests (needs `lupa`).
+- `ue4ss/NaturalChatter/reFramework.json`: the settings page for reLink for Remake.
+- `tests/run_tests.py`: the offline tests (needs `lupa`). `RELINK_TEST`, the path of reLink's `offline_test.exe`, adds its check of the
+  page.
 - [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md): what the game does, what the mod changes, and every measurement.
 
 Built by an AI (Claude, in Claude Code) for the Cait GPT project. Open source, MIT licence. An unofficial fan project, not

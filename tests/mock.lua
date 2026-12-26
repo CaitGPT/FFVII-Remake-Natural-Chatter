@@ -32,7 +32,16 @@ W.objects["/Script/EndGame.Default__EndMenuAPI"] = object("EndMenuAPI",
     {AddMessageLog_AnyThread = function(_, ...)
         assert(select("#", ...) == 3, "wrong argument count")   -- as the game's own: icon, text, effect
         W.notice = select(2, ...)
-    end})
+    end, IsPauseMenuClosed = function() return not W.menu_open end})
+-- Every file the mod opens is counted, by name.
+W.opened = {}
+local io_open = io.open
+io.open = function(path, how)
+    local name = path:match("([^/\\]+)$")
+    W.opened[name] = (W.opened[name] or 0) + 1
+    if W.locked == name and how == "rb" then return nil, path .. ": Permission denied", 13 end
+    return io_open(path, how)
+end
 W.objects["/Script/EndGame.Default__EndPartyAPI"] = object("EndPartyAPI", {GetPartyLeader = function() return W.leader end})
 -- The people around the character: W.people, each an actor. W.speaker adds one who is saying a line, x cm away.
 W.people = {}
@@ -58,7 +67,11 @@ function W.speaker(line, x, attenuation)
     W.people[#W.people + 1] = person
     return person
 end
-StaticFindObject = function(path) return W.objects[path] end
+W.asset_searches = 0
+StaticFindObject = function(path)
+    if path:find("Attenuation", 1, true) then W.asset_searches = W.asset_searches + 1 end
+    return W.objects[path]
+end
 FindAllOf = function() return {} end
 NotifyOnNewObject = function(_, f) W.notify[#W.notify + 1] = f end
 RegisterHook = function(name, pre, post) W.hooks[name] = W.hooks[name] or {} table.insert(W.hooks[name], {pre, post}) return 1, 2 end

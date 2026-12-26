@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0 (not released)
+
+- A settings page in the game with reLink for Remake: on or off, where you hear from, sound direction, and both ranges. Changes
+  apply at once. Without reLink the mod works as before.
+- The settings are now in `NaturalChatter.ini`. The mod writes it at the first start with the values from your `settings.txt`, which it
+  leaves as it is. Updates no longer replace your settings.
+- With `listener_on_player = 0`, background lines that the game starts without a distance now fade too.
+
 ## 1.0.2
 
 - The weapon upgrade menu's sounds play again: a new sub-core appearing, and unlocking something with SP.

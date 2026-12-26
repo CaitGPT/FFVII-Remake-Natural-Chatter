@@ -13,14 +13,34 @@ local logic = require("logic")
 local unfaded = require("lines")
 
 local function read_file(path)
-    local file = io.open(path, "r")
-    if not file then return nil end
+    local file, _, code = io.open(path, "rb")
+    if not file then return nil, code end
     local text = file:read("*a")
     file:close()
     return text
 end
+local function write_file(path, text)
+    local file = io.open(path, "wb")
+    if not file then return false end
+    local ok = file:write(text)
+    return file:close() and ok ~= nil
+end
 
-local settings = logic.parse_settings(read_file(MOD_DIR .. "settings.txt"))
+-- NaturalChatter.ini isn't in the download, so an update can't replace the player's. The mod writes it at the first start,
+-- with every value of the settings.txt that 1.0.2 and earlier used; that file is only read, and only then.
+local INI = MOD_DIR .. "NaturalChatter.ini"
+local ini_text, why = read_file(INI)
+local note = nil
+if (not ini_text and why == 2) or (ini_text and not ini_text:find("%S")) then   -- 2: no such file. One that can't be read stays.
+    local old = read_file(MOD_DIR .. "settings.txt")
+    ini_text = logic.first_ini(require("default_ini"), old)
+    note = (write_file(INI, ini_text) and "wrote" or "could not write") .. " NaturalChatter.ini" .. (old and ", values from settings.txt" or "")
+elseif not ini_text then
+    note = "NaturalChatter.ini can't be read: the default settings are used"
+end
+if note then print("[NaturalChatter] " .. note .. "\n") end
+
+local settings = logic.parse_settings(ini_text)
 local log_file = nil
 local function log(line)
     if not settings.log and not settings.probe and not settings.cost then return end
@@ -34,7 +54,6 @@ end
 print(string.format("[NaturalChatter] loaded from %s; enabled=%s listener_on_player=%s range_m=%s crowd_range_m=%s\n",
     MOD_DIR, tostring(settings.enabled), tostring(settings.listener_on_player), tostring(settings.range_m),
     tostring(settings.crowd_range_m)))
-if not settings.enabled then return end
 
 local function safe(f, ...)
     local ok, value = pcall(f, ...)
@@ -79,8 +98,9 @@ local function address_of(object) return safe(function() return object:GetAddres
 -- Runtime state. mode (probe key only): "settings", "vanilla" (the game's distances) or "mute".
 local state = {
     controller = nil, mode = "settings", assets_next = 0, listener = settings.listener_on_player,
-    voices = {},
+    voices = {}, flattened = {},
 }
+local function mode() return settings.enabled and state.mode or "vanilla" end
 
 -- The game's own attenuation assets, all in its resident sound level. The first two are what it plays every passer-by
 -- (free talk) line with: SLU5B in Sector 5 and Wall Market, the other everywhere else.
@@ -94,7 +114,7 @@ local ASSETS = {
 -- Whether the passers-by and the crowd should have no left and right: with listener_facing = centre (a turned listener
 -- alone can't centre someone at your side).
 local function flat()
-    if state.mode == "vanilla" then return false end
+    if mode() == "vanilla" then return false end
     if state.flat ~= nil then return state.flat end   -- probe key only
     return settings.listener_on_player and settings.listener_facing == "centre"
 end
@@ -116,8 +136,8 @@ local function apply_asset(a)
     end
     if not att or not a.vanilla then log(a.name .. ": distances not readable, left alone") return true end
     local inner, falloff = -1, -1
-    if state.mode == "settings" then inner, falloff = a.range(settings)
-    elseif state.mode == "mute" then inner, falloff = 1, 1 end
+    if mode() == "settings" then inner, falloff = a.range(settings)
+    elseif mode() == "mute" then inner, falloff = 1, 1 end
     if inner < 0 then inner = a.vanilla[1] end
     if falloff < 0 then falloff = a.vanilla[2] end
     local panned = a.panned
@@ -130,7 +150,7 @@ local function apply_asset(a)
         if panned ~= nil then att.bSpatialize = panned end
     end)
     a.address, a.key = address, key
-    log(string.format("%s set: %s inner %s falloff %s, reads back %s %s, left/right %s%s", a.name, state.mode, inner, falloff,
+    log(string.format("%s set: %s inner %s falloff %s, reads back %s %s, left/right %s%s", a.name, mode(), inner, falloff,
         tostring(safe(function() return object.Attenuation.AttenuationShapeExtents.X end)),
         tostring(safe(function() return object.Attenuation.FalloffDistance end)),
         tostring(safe(function() return object.Attenuation.bSpatialize end)), ok and "" or " (write failed)"))
@@ -155,6 +175,43 @@ local function assets_after_load()
 end
 local function apply_all_assets()
     for _, a in ipairs(ASSETS) do apply_asset(a) end
+    if flat() then return end
+    for path in pairs(state.flattened) do   -- the areas' own assets that fade_lines made flat: as the game had them
+        -- whole-game-search ok: only after a change of the settings.
+        local object = safe(StaticFindObject, path)
+        if valid(object) then safe(function() object.Attenuation.bSpatialize = true end) end
+        state.flattened[path] = nil
+        log("left and right again for " .. path)
+    end
+end
+
+-- Take over what has changed in NaturalChatter.ini: by the player in reLink's page, or by hand.
+local function read_settings()
+    local text = read_file(INI)
+    if not text or text == ini_text then return end
+    ini_text = text
+    local fresh, changed = logic.parse_settings(text), nil
+    for _, k in ipairs(logic.LIVE) do
+        if settings[k] ~= fresh[k] then
+            changed = (changed and changed .. ", " or "") .. k .. " " .. tostring(fresh[k])
+            if k == "listener_on_player" then state.listener = fresh[k] end
+            settings[k] = fresh[k]
+        end
+    end
+    if not changed then return end
+    log("settings changed: " .. changed)
+    apply_all_assets()
+end
+
+-- Opening a file can take tens of milliseconds, so never while the player is just playing: once a second with the game's
+-- menu open (reLink's page is in it), once when it closes, and after a load (Options at the title screen).
+local function look_at_settings(t)
+    if t < (state.look_next or 0) then return end
+    state.look_next = t + 0.9
+    local menu = api("EndMenuAPI")
+    local open = menu and safe(function() return menu:IsPauseMenuClosed() end) == false
+    if open or state.look then read_settings() end
+    state.look = open
 end
 
 local follow_voices = settings.probe or settings.log
@@ -164,9 +221,7 @@ gate.start(log)
 pcall(RegisterHook, "/Script/Engine.PlayerController:ClientRestart", function() end, function(self)
     local controller = safe(function() return self:get() end)
     if valid(controller) then state.controller = controller end
-    -- the ranges can be changed while the game runs: read them again at every load (a small file, once per load)
-    local fresh = logic.parse_settings(read_file(MOD_DIR .. "settings.txt"))
-    for _, k in ipairs({"range_m", "asset_inner_cm", "asset_falloff_cm", "crowd_range_m"}) do settings[k] = fresh[k] end
+    state.look, state.look_next = true, 0
     assets_after_load()
     -- Also on every change of character in a fight. Objects from before may be freed: full check first. The override itself
     -- stays where it was, so it is remembered: a scene that starts now must still hand the listener back to the camera.
@@ -253,7 +308,7 @@ local FAR_CAMERA, NEAR_CAMERA = 3000, 2500
 local function apply_listener(pawn)
     local manager, seen = camera_views(pawn)
     if state.view ~= seen then state.view = seen log("camera views " .. tostring(seen)) end
-    if not state.listener then return clear_listener("off") end
+    if not state.listener or not settings.enabled then return clear_listener("off") end
     if not manager then return clear_listener("view target " .. tostring(seen)) end
     if not player_has_control() then return clear_listener("a scene has the controls") end
     local far = logic.distance(location(manager, "GetCameraLocation"), location(pawn, "K2_GetActorLocation"))
@@ -274,7 +329,7 @@ local function fade_lines(t, pawn)
     if t < (state.lines_next or 0) then return end
     state.lines_next = t + 0.45
     local inner, falloff = -1, -1
-    if state.mode == "settings" then inner, falloff = logic.asset_range(settings) elseif state.mode == "mute" then inner, falloff = 0, 0 end
+    if mode() == "settings" then inner, falloff = logic.asset_range(settings) elseif mode() == "mute" then inner, falloff = 0, 0 end
     if inner < 0 and not state.faded and not flat() then return end
     local kismet, character = api("Engine.Default__KismetSystemLibrary"), api("Engine.Character")
     local at = safe(function() return pawn:K2_GetActorLocation() end)
@@ -306,6 +361,8 @@ local function fade_lines(t, pawn)
                             local own = sound.AttenuationSettings.Attenuation
                             if own.bSpatialize then
                                 own.bSpatialize = false
+                                local path = full_name(sound.AttenuationSettings):match(" (.+)$")
+                                if path then state.flattened[path] = true end
                                 log("no left and right for " .. short_name(sound.AttenuationSettings))
                             end
                         end)
@@ -377,10 +434,12 @@ local function tick()
         state.fast = nil
     end
     state.next_full = t + 1.0
-    check_assets(t)
+    look_at_settings(t)
+    if settings.enabled then check_assets(t) end
     local pawn = current_pawn()
     if not pawn then return clear_listener("no party pawn") end
     apply_listener(pawn)   -- fade_lines has the ticks in between, so the two never add up in one frame
+    if not state.listener or not settings.enabled then fade_lines(t, pawn) end   -- there are no ticks in between then
     if follow_voices then update_voices(t, pawn) end
 end
 
@@ -456,29 +515,28 @@ else
     end)
 end
 
--- Ctrl+Shift+V (range_key): the next range, saved to settings.txt, applied at once and shown in the message log.
+-- Ctrl+Shift+V (range_key): the next range, saved to NaturalChatter.ini, applied at once and shown in the message log.
 local function show_notice(text)
     local menu = api("EndMenuAPI")
     if not menu then return log("no menu API for: " .. text) end
     local ok, err = pcall(function() menu:AddMessageLog_AnyThread(0, text, 0) end)   -- icon, text, effect: two arguments fewer than Rebirth
     log("notice " .. text .. (ok and "" or " (call failed " .. tostring(err) .. ")"))
 end
-if settings.range_key ~= "" and Key[settings.range_key] then
+local function next_range()
+    read_settings()   -- the page may just have changed it
+    if not settings.enabled then return end
+    local value = logic.next_range(settings.range_steps, settings.range_m)
+    settings.range_m = value
+    local text = logic.set_range_in_text(ini_text or "", value)
+    if ini_text and write_file(INI, text) then ini_text = text else log("NaturalChatter.ini not written") end
+    log("range key: range_m " .. tostring(value))
+    pcall(apply_all_assets)
+    pcall(show_notice, logic.range_notice(value))
+end
+if settings.range_key ~= "" and settings.range_key:lower() ~= "none" and Key[settings.range_key] then
+    -- The key's callback isn't on the game thread. All of it runs there: reLink writes the same file there too.
     local ok, err = pcall(RegisterKeyBind, Key[settings.range_key], {ModifierKey.CONTROL, ModifierKey.SHIFT}, function()
-        local value = logic.next_range(settings.range_steps, settings.range_m)
-        settings.range_m = value
-        -- the key callback isn't on the game thread: the file is written here, the game is touched below
-        local path = MOD_DIR .. "settings.txt"
-        local text = read_file(path)
-        if text then
-            local file = io.open(path, "w")
-            if file then file:write(logic.set_range_in_text(text, value)) file:close() end
-        end
-        log("range key: range_m " .. tostring(value))
-        gate.run(function()
-            pcall(apply_all_assets)
-            pcall(show_notice, logic.range_notice(value))
-        end)
+        gate.run(function() local done, e = pcall(next_range) if not done then log("range key error " .. tostring(e)) end end)
     end)
     if not ok then log("range key not registered: " .. tostring(err)) end
 end
