@@ -168,7 +168,13 @@ class Mod(unittest.TestCase):
         W.camera_x = 100000                                  # the menu's own stage
         W.run(2)
         self.assertIsNone(W.listener)
+        W.camera_x = 2800                                    # hovering around the limit: no back and forth
+        W.run(2)
+        self.assertIsNone(W.listener)
         W.camera_x = 300
+        W.run(2)
+        self.assertIsNotNone(W.listener)
+        W.camera_x = 2800
         W.run(2)
         self.assertIsNotNone(W.listener)
 

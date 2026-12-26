@@ -58,7 +58,9 @@ Read from the Epic copy's packages and executable (`ff7remake_.exe`, SHA-256 `64
   `Battle_Resident_Attenuation`: full to 5 m, silent from 40 m. The second has `Weapon_Up`: full to 50 m, silent from 150 m
   [data]. The menu's stage is a level of its own, so with the listener on the character both can be out of range [guess].
   Most battle sounds share the first asset, so the mod changes neither. It gives the listener back to the camera whenever
-  the camera is more than 30 m from the character. It checks once a second.
+  the camera is more than 30 m from the character, until it is within 25 m again. It checks once a second.
+- **Fort Condor (INTERmission)** also has a stage of its own, and 59 of its effects use an asset that is silent from about 40 m
+  [data]. If the camera leaves Yuffie there, the same rule applies [guess].
 - **Centre.** Turning the listener on its side makes a height difference count as left or right. For someone ahead that is
   little; for someone right beside you, hardly any forward distance is left to outweigh it, so the voice can still pan [guess].
   With `centre` the mod therefore also turns `bSpatialize` off on its three passer-by and crowd assets.

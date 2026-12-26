@@ -245,8 +245,9 @@ end
 local function location(object, name) return vec(safe(function() return object[name](object) end)) end
 
 -- The weapon upgrade menu is filmed at a stage of its own, far from the character, and its sounds play there: heard from
--- the character they are out of range. So the listener follows a camera that is this far away (cm).
-local FAR_CAMERA = 3000
+-- the character they are out of range. So the listener follows a camera that is this far away (cm), until it is well
+-- within that distance again: a fight's camera has been 21 m away, and mustn't switch it back and forth.
+local FAR_CAMERA, NEAR_CAMERA = 3000, 2500
 
 local function apply_listener(pawn)
     local manager, seen = camera_views(pawn)
@@ -255,7 +256,8 @@ local function apply_listener(pawn)
     if not manager then return clear_listener("view target " .. tostring(seen)) end
     if not player_has_control() then return clear_listener("a scene has the controls") end
     local far = logic.distance(location(manager, "GetCameraLocation"), location(pawn, "K2_GetActorLocation"))
-    if far > FAR_CAMERA and far < math.huge then return clear_listener(string.format("the camera is %.0f m away", far / 100)) end
+    state.far = far < math.huge and far > (state.far and NEAR_CAMERA or FAR_CAMERA)
+    if state.far then return clear_listener(string.format("the camera is %.0f m away", far / 100)) end
     local root = safe(function() return pawn.RootComponent end)
     if not valid(root) then return clear_listener("no root") end
     state.fast = {manager = manager, root = root, pawn = pawn, address = address_of(root)}
