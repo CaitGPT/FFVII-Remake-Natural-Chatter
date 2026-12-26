@@ -2,8 +2,6 @@
 -- A port of our Rebirth mod (same name). What differs between the games is in docs/HOW-IT-WORKS.md.
 --
 -- - Passer-by voices and the crowd's grunts carry less far: the game's own three attenuation assets get new distances.
---   A fourth, the weapon upgrade menu's unlock sound, is played at the menu's own stage, far from the character: it is
---   set to be heard from anywhere, or moving the listener would silence it.
 -- - The listener stands on the character you control, so turning the camera doesn't change how loud a passer-by is.
 -- - The longer wait before a line repeats is in the data pak, not here.
 local MOD_DIR = package.path:match("([^;]*[\\/]NaturalChatter[\\/])[Ss]cripts[\\/]%?%.lua")
@@ -90,14 +88,12 @@ local ASSETS = {
     {name = "Voice_Talk_Mob_Attenuation", folder = "Resident/", range = logic.asset_range},
     {name = "Voice_Talk_Mob_SLU5B_Attenuation", folder = "Resident/", range = logic.asset_range},
     {name = "Voice_Mob_Look_Attenuation", folder = "Character/", range = logic.crowd_range},
-    {name = "Weapon_Up", folder = "Resident/", range = logic.menu_range, menu = true},
 }
 
--- Whether an asset's sounds should have no left and right: the menu's while the listener is on the character, and with
--- listener_facing = centre the passers-by and the crowd (a turned listener alone can't centre someone at your side).
-local function flat(a)
+-- Whether the passers-by and the crowd should have no left and right: with listener_facing = centre (a turned listener
+-- alone can't centre someone at your side).
+local function flat()
     if state.mode == "vanilla" then return false end
-    if a.menu then return settings.listener_on_player end
     if state.flat ~= nil then return state.flat end   -- probe key only
     return settings.listener_on_player and settings.listener_facing == "centre"
 end
@@ -120,11 +116,11 @@ local function apply_asset(a)
     if not att or not a.vanilla then log(a.name .. ": distances not readable, left alone") return true end
     local inner, falloff = -1, -1
     if state.mode == "settings" then inner, falloff = a.range(settings)
-    elseif state.mode == "mute" and not a.menu then inner, falloff = 1, 1 end
+    elseif state.mode == "mute" then inner, falloff = 1, 1 end
     if inner < 0 then inner = a.vanilla[1] end
     if falloff < 0 then falloff = a.vanilla[2] end
     local panned = a.panned
-    if panned ~= nil and flat(a) then panned = false end
+    if panned ~= nil and flat() then panned = false end
     local address, key = address_of(object), inner .. "/" .. falloff .. "/" .. tostring(panned)
     if a.address == address and a.key == key then return true end
     local ok = pcall(function()
@@ -140,7 +136,7 @@ local function apply_asset(a)
     return true
 end
 
--- After a load the game may have a new copy of an asset: all four are checked again, one a second. One that isn't
+-- After a load the game may have a new copy of an asset: all three are checked again, one a second. One that isn't
 -- there yet is tried twice more, 5 s apart.
 local function check_assets(t)
     if t < state.assets_next then return end
@@ -246,19 +242,25 @@ local function steer(f)
     state.listener_on, state.listener_yaw, state.listener_roll = f.address, yaw, roll
 end
 
+local function location(object, name) return vec(safe(function() return object[name](object) end)) end
+
+-- The weapon upgrade menu is filmed at a stage of its own, far from the character, and its sounds play there: heard from
+-- the character they are out of range. So the listener follows a camera that is this far away (cm).
+local FAR_CAMERA = 3000
+
 local function apply_listener(pawn)
     local manager, seen = camera_views(pawn)
     if state.view ~= seen then state.view = seen log("camera views " .. tostring(seen)) end
     if not state.listener then return clear_listener("off") end
     if not manager then return clear_listener("view target " .. tostring(seen)) end
     if not player_has_control() then return clear_listener("a scene has the controls") end
+    local far = logic.distance(location(manager, "GetCameraLocation"), location(pawn, "K2_GetActorLocation"))
+    if far > FAR_CAMERA and far < math.huge then return clear_listener(string.format("the camera is %.0f m away", far / 100)) end
     local root = safe(function() return pawn.RootComponent end)
     if not valid(root) then return clear_listener("no root") end
     state.fast = {manager = manager, root = root, pawn = pawn, address = address_of(root)}
     steer(state.fast)
 end
-
-local function location(object, name) return vec(safe(function() return object[name](object) end)) end
 
 -- Logging only: name each voice as it starts and ends, with its distance from the character and the camera.
 local function update_voices(t, pawn)

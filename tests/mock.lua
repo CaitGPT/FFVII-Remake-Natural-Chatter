@@ -23,7 +23,6 @@ end
 W.asset("Resident/Voice_Talk_Mob_Attenuation", 500, 2000)
 W.asset("Resident/Voice_Talk_Mob_SLU5B_Attenuation", 200, 1800)
 W.asset("Character/Voice_Mob_Look_Attenuation", 200, 800)
-W.asset("Resident/Weapon_Up", 5000, 10000)
 function W.distances(path)
     local a = W.objects[base .. path .. "." .. path:match("([^/]+)$")].Attenuation
     return a.AttenuationShapeExtents.X, a.FalloffDistance
@@ -60,7 +59,7 @@ function W.load(pawn_class)
     W.leader = pawn_class == nil and W.pawn or nil   -- none at the title screen
     W.other = object("PC0000_00_Cloud_Standard_C")    -- the second Cloud
     local manager = object("PlayerCameraManager", {GetCameraRotation = function() return {Yaw = 120} end,
-        GetCameraLocation = function() return {X = 300, Y = 0, Z = 0} end})
+        GetCameraLocation = function() return {X = W.camera_x or 300, Y = 0, Z = 0} end})
     manager.ViewTarget = setmetatable({}, {__index = function() return W.view end})
     W.controller = object("PlayerController", {Pawn = W.second and W.other or W.pawn, PlayerCameraManager = manager,
         SetAudioListenerOverride = function(_, root, at, rot) W.listener = {root = root, yaw = rot.Yaw, roll = rot.Roll} end,

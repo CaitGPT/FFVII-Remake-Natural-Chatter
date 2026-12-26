@@ -53,10 +53,12 @@ Read from the Epic copy's packages and executable (`ff7remake_.exe`, SHA-256 `64
 
 ## Player report 1: not yet checked in the game
 
-- **The unlock sound in the weapon upgrade menu.** The effect `FX_Menu_WeaponUp_StageEffects_04` is the only one of that menu's
-  whose sound has a distance setting, `Resident/Weapon_Up`: full to 50 m, silent from 150 m [data]. The menu's stage is a level of
-  its own, so with the listener on the character the sound can be out of range [guess]. While the listener is moved, the mod
-  sets that asset to full volume at any distance, without left and right.
+- **The weapon upgrade menu's sounds.** The menu has two effects with a sound: a new sub-core appearing (kind 3, `SpawnCore`) and
+  unlocking something with SP (kind 4, `ActivationSkill`) [code]. The first has its sound file's own distances,
+  `Battle_Resident_Attenuation`: full to 5 m, silent from 40 m. The second has `Weapon_Up`: full to 50 m, silent from 150 m
+  [data]. The menu's stage is a level of its own, so with the listener on the character both can be out of range [guess].
+  Most battle sounds share the first asset, so the mod changes neither. It gives the listener back to the camera whenever
+  the camera is more than 30 m from the character. It checks once a second.
 - **Centre.** Turning the listener on its side makes a height difference count as left or right. For someone ahead that is
   little; for someone right beside you, hardly any forward distance is left to outweigh it, so the voice can still pan [guess].
   With `centre` the mod therefore also turns `bSpatialize` off on its three passer-by and crowd assets.

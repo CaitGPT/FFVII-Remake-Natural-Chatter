@@ -158,16 +158,19 @@ class Mod(unittest.TestCase):
         W.binds["V"](), W.binds["V"]()                          # 15, then 0: the game's own
         self.assertEqual((self.d(self.MOB), self.d(self.SLU)), ((500, 2000), (200, 1800)))
 
-    def test_unlock_sound_in_the_upgrade_menu(self):
-        up = "Resident/Weapon_Up"
-        W = self.start("range_m=0")
+    def test_listener_at_the_upgrade_menu(self):
+        W = self.start()
         W.load()
-        W.run(6)
-        self.assertEqual((self.d(up), W.panned(up), W.panned(self.MOB)), ((10000000, 10000), False, True))
-        W = self.start("listener_on_player=0")                # the camera hears it: the game's own
-        W.load()
-        W.run(6)
-        self.assertEqual((self.d(up), W.panned(up)), ((5000, 10000), True))
+        W.run(3)
+        W.camera_x = 1500                                    # a wide shot in the field: still the character
+        W.run(2)
+        self.assertIsNotNone(W.listener)
+        W.camera_x = 100000                                  # the menu's own stage
+        W.run(2)
+        self.assertIsNone(W.listener)
+        W.camera_x = 300
+        W.run(2)
+        self.assertIsNotNone(W.listener)
 
     def test_centre(self):
         W = self.start("listener_facing=centre")

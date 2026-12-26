@@ -2,7 +2,7 @@
 
 ## Unreleased (not yet checked in the game)
 
-- The sound of a weapon's new sub-core unlocking plays again in the upgrade menu.
+- The weapon upgrade menu's sounds play again: a new sub-core appearing, and unlocking something with SP.
 - `listener_facing = centre` also takes left and right off the passers-by and crowd sounds themselves. `center` works too.
 
 ## 1.0.1

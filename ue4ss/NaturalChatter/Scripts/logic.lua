@@ -122,13 +122,6 @@ function M.crowd_range(s)
     return math.floor(r * 20 + 0.5), math.floor(r * 80 + 0.5)
 end
 
--- The weapon upgrade menu's unlock sound plays at the menu's stage, which isn't near the character: with the listener on
--- the character it has to be heard from anywhere (100 km). Otherwise the game's own.
-function M.menu_range(s)
-    if not s.listener_on_player then return -1, -1 end
-    return 10000000, -1
-end
-
 -- What kind of voice is playing, for the log. The game puts its passer-by attenuation on the audio component of every
 -- free-talk line, whatever the line's own file asks for (docs/HOW-IT-WORKS.md), so that name decides first.
 function M.classify(path, attenuation)
