@@ -21,7 +21,8 @@ def main():
         if line not in settings.split("\n"):
             raise SystemExit("settings.txt is not the players' version: no line " + repr(line))
     files = [(Path(pak), "End/Content/Paks/~mods/%s_P.pak" % NAME)]
-    for name in ("enabled.txt", "settings.txt", "Scripts/game_thread_gate.lua", "Scripts/logic.lua", "Scripts/main.lua"):
+    scripts = sorted("Scripts/" + path.name for path in (mod / "Scripts").glob("*.lua"))
+    for name in ["enabled.txt", "settings.txt"] + scripts:
         files.append((mod / name, "End/Binaries/Win64/ue4ss/Mods/%s/%s" % (NAME, name)))
     files += [(Path(readme), "README-%s.txt" % NAME), (repo / "LICENSE", "LICENSE-%s.txt" % NAME),
               (repo / "CHANGELOG.md", "CHANGELOG-%s.md" % NAME)]

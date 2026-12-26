@@ -287,5 +287,22 @@ class VortexInstructions(unittest.TestCase):
         self.assertEqual(got[-1], {"type": "setmodtype", "value": "dinput"})
 
 
+class Release(unittest.TestCase):
+    def test_every_script_is_packed(self):
+        import re
+        import subprocess
+        import zipfile
+        with tempfile.TemporaryDirectory() as folder:
+            out = pathlib.Path(folder)
+            (out / "a.pak").write_bytes(b"pak")
+            subprocess.run([sys.executable, str(ROOT / "tools" / "make_release.py"), "test", str(out / "a.pak"),
+                            str(ROOT / "README.md"), str(out)], check=True, capture_output=True)
+            with zipfile.ZipFile(out / "NaturalChatter-Remake-vtest.zip") as z:
+                packed = {n.rsplit("/", 1)[1] for n in z.namelist() if "/Scripts/" in n}
+        needed = set(re.findall(r'require\("(\w+)"\)', (MOD / "Scripts" / "main.lua").read_text(encoding="utf-8")))
+        self.assertIn("lines", needed)
+        self.assertLessEqual({n + ".lua" for n in needed | {"main"}}, packed)
+
+
 if __name__ == "__main__":
     unittest.main()
