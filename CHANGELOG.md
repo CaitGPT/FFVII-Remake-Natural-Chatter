@@ -1,9 +1,12 @@
 # Changelog
 
-## Unreleased (not yet checked in the game)
+## Unreleased
 
 - The weapon upgrade menu's sounds play again: a new sub-core appearing, and unlocking something with SP.
-- `listener_facing = centre` also takes left and right off the passers-by and crowd sounds themselves. `center` works too.
+- `listener_facing = centre` no longer pans passers-by who stand beside or behind you. `center` works too.
+- Some background talk never faded, such as the three women outside the barbecue restaurant in Wall Market in chapter 14. The game
+  starts 367 such lines without its passer-by distance. They now follow `range_m` and Ctrl+Shift+V like the others. Named
+  characters keep the game's own distances.
 
 ## 1.0.1
 

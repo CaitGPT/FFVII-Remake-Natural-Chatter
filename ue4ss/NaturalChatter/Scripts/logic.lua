@@ -132,6 +132,16 @@ function M.classify(path, attenuation)
     return "voice"
 end
 
+-- How loud a line without the game's own fade should be at this distance (cm), as its passer-by asset would make it: full
+-- to inner, a straight fade, silent at inner + falloff. Never quite 0: the game ends a line that is turned down to 0.
+M.QUIET = 0.001
+function M.gain(distance, inner, falloff)
+    if inner < 0 or falloff < 0 then return 1 end   -- the game's range is wanted: leave the line as the game has it
+    if distance <= inner then return 1 end
+    if falloff <= 0 then return M.QUIET end
+    return math.max(M.QUIET, 1 - (distance - inner) / falloff)
+end
+
 function M.distance(a, b)
     if not a or not b then return math.huge end
     local dx, dy, dz = a.x - b.x, a.y - b.y, a.z - b.z

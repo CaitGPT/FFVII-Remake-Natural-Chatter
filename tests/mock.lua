@@ -34,6 +34,30 @@ W.objects["/Script/EndGame.Default__EndMenuAPI"] = object("EndMenuAPI",
         W.notice = select(2, ...)
     end})
 W.objects["/Script/EndGame.Default__EndPartyAPI"] = object("EndPartyAPI", {GetPartyLeader = function() return W.leader end})
+-- The people around the character: W.people, each an actor. W.speaker adds one who is saying a line, x cm away.
+W.people = {}
+W.objects["/Script/Engine.Character"] = object("Class")
+W.objects["/Script/Engine.Default__KismetSystemLibrary"] = object("KismetSystemLibrary",
+    {SphereOverlapActors = function(_, _, at, radius, types, class, ignore, found)
+        assert(type(at.X) == "number" and types[1] == 2 and class and type(ignore) == "table", "wrong arguments")
+        W.searches = (W.searches or 0) + 1
+        for _, a in ipairs(W.people) do
+            if a.x <= radius then found[#found + 1] = {get = function() return a end} end
+        end
+    end})
+function W.speaker(line, x, attenuation)
+    local person = object("MW0503_00_C", {x = x})
+    local voice = object("SQEXSEADAudioComponent", {gain = 1, playing = true, Sound = object("SQEXSEADSound", {name = line,
+        AttenuationSettings = object("SoundAttenuation", {name = "Voice_SLU5B_PV_Common_Attenuation", Attenuation = {bSpatialize = true}})}),
+        AttenuationSettings = attenuation and object("SoundAttenuation", {name = attenuation}) or object("None", {gone = true})})
+    voice.IsPlaying = function() return voice.playing end
+    voice.K2_GetComponentLocation = function() return {X = person.x, Y = 0, Z = 0} end
+    voice.AdjustVolume = function(_, seconds, level) assert(level > 0, "0 ends the line") voice.gain = level end
+    person.CapsuleComponent = object("CapsuleComponent", {AttachChildren = {object("SkeletalMeshComponent"), voice}})
+    person.voice = voice
+    W.people[#W.people + 1] = person
+    return person
+end
 StaticFindObject = function(path) return W.objects[path] end
 FindAllOf = function() return {} end
 NotifyOnNewObject = function(_, f) W.notify[#W.notify + 1] = f end

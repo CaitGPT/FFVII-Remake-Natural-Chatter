@@ -51,21 +51,37 @@ Read from the Epic copy's packages and executable (`ff7remake_.exe`, SHA-256 `64
   once, inside UE4SS's Lua, while a test script of ours looped on that thread. We think two threads were in the same
   Lua state. We have not proved it, but the mod no longer does it. On older UE4SS versions it falls back to `LoopAsync`.
 
-## Player report 1: not yet checked in the game
+## Player report 1 (checked in the game 2026-12-26, Epic)
 
-- **The weapon upgrade menu's sounds.** The menu has two effects with a sound: a new sub-core appearing (kind 3, `SpawnCore`) and
-  unlocking something with SP (kind 4, `ActivationSkill`) [code]. The first has its sound file's own distances,
-  `Battle_Resident_Attenuation`: full to 5 m, silent from 40 m. The second has `Weapon_Up`: full to 50 m, silent from 150 m
-  [data]. The menu's stage is a level of its own, so with the listener on the character both can be out of range [guess].
-  Most battle sounds share the first asset, so the mod changes neither. It gives the listener back to the camera whenever
-  the camera is more than 30 m from the character, until it is within 25 m again. It checks once a second.
+- **The weapon upgrade menu's sounds.** The core and skill view has a stage of its own: the camera stood 626 m from Cloud in
+  chapter 14 and 89 m in chapter 7. With the listener on Cloud, a new sub-core and an SP unlock were silent; with it on the
+  camera both played. The mod now gives the listener back to the camera whenever the camera is more than 30 m from the
+  character, until it is within 25 m again. It checks once a second. In the field and in a fight the camera stayed within 7 m.
+- **Centre.** Turning the listener on its side doesn't centre everything. The same line 1.5 m away, left minus right in dB:
+
+  | Speaker stands | cloud | centre in 1.0.1 | centre now |
+  | --- | --- | --- | --- |
+  | left | +44.6 | +2.6 | 0.0 |
+  | right | -44.5 | +2.9 | 0.0 |
+  | ahead | 0.0 | +4.7 | 0.0 |
+  | behind | 0.0 | +13.9 | 0.0 |
+
+  With `centre` the mod now also turns `bSpatialize` off on its three passer-by and crowd assets. The lines below use their
+  area's own asset, which is changed when the first of them is met; a sound reads it when it starts, so it counts from the next
+  line on [not yet checked in the game].
+- **Voices that never fade.** The action that starts a passer-by's line names a distance rule (`EventPriorityDeclineID`), and
+  with it the line gets the short passer-by asset. Some background talk names none and falls back to the area's asset: in
+  Wall Market full to 8 m, then a fade over 2 km. The three women are `act080_SLU5B_60_FT_0030`. `tools/build_lines.py` lists
+  every such line spoken by a passer-by, guard or employee, 367 in all, in `Scripts/lines.lua`; named characters are left out.
+  About twice a second the mod looks at the people within 30 m. If one is saying a listed line, `AdjustVolume` follows the
+  distance, five times a second until the line ends. A line that has the passer-by asset after all is left alone.
+  - Running past the women with the fix: -8 dB beside them, silent from 10 m. With the game's own range: -16 dB at 10 m and beyond.
+  - `AdjustVolume` is exact (0.5 gave -6 dB, 0.05 gave -26 dB), but 0 ends the line, so the mod stops at 0.001.
+  - Cost among 24 people: about 2.7 ms of game-thread time a second, longest 5 ms, against 0.7 ms without the fade. Someone
+    silent has one thing attached to their body, so they are skipped after one read.
+  - Not chosen: adding the rule in the pak. It would replace each area's large action table, which other mods may change too.
 - **Fort Condor (INTERmission)** also has a stage of its own, and 59 of its effects use an asset that is silent from about 40 m
-  [data]. If the camera leaves Yuffie there, the same rule applies [guess].
-- **Centre.** Turning the listener on its side makes a height difference count as left or right. For someone ahead that is
-  little; for someone right beside you, hardly any forward distance is left to outweigh it, so the voice can still pan [guess].
-  With `centre` the mod therefore also turns `bSpatialize` off on its three passer-by and crowd assets.
-- **Voices that never fade.** The range covers lines the game marks as passers-by. Other lines in Wall Market keep their own
-  asset: full to 8 m, then a fade over 2 km or 10 km [data]. Which ones a player hears in chapter 14 is still open.
+  [data]. If the camera leaves Yuffie there, the 30 m rule applies [guess]; not checked in the game.
 
 ## Measured in the game (2026-12-22, Epic, UE4SS 4.0.0)
 

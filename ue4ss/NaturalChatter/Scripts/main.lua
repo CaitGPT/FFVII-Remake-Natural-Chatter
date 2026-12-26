@@ -10,6 +10,7 @@ package.path = MOD_DIR .. "Scripts/?.lua;" .. package.path
 
 local gate = require("game_thread_gate")
 local logic = require("logic")
+local unfaded = require("lines")
 
 local function read_file(path)
     local file = io.open(path, "r")
@@ -68,7 +69,7 @@ local apis, api_tries = {}, {}
 local function api(name)
     if not apis[name] and (api_tries[name] or 0) < 3 then
         api_tries[name] = (api_tries[name] or 0) + 1
-        local object = safe(StaticFindObject, "/Script/EndGame.Default__" .. name)
+        local object = safe(StaticFindObject, "/Script/" .. (name:find(".", 1, true) and name or "EndGame.Default__" .. name))
         if valid(object) then apis[name] = object end
     end
     return apis[name]
@@ -264,6 +265,70 @@ local function apply_listener(pawn)
     steer(state.fast)
 end
 
+-- Some background lines are started without the game's passer-by fade (Scripts/lines.lua) and carry for up to 2 km. Such a
+-- line plays on a component on its speaker, so the people around the character are looked at, twice a second and more
+-- often while one of these lines plays, and the line's volume follows the distance. Nothing found here is kept: a
+-- finished line's component is freed.
+local AROUND = 3000
+local function fade_lines(t, pawn)
+    if t < (state.lines_next or 0) then return end
+    state.lines_next = t + 0.45
+    local inner, falloff = -1, -1
+    if state.mode == "settings" then inner, falloff = logic.asset_range(settings) elseif state.mode == "mute" then inner, falloff = 0, 0 end
+    if inner < 0 and not state.faded and not flat() then return end
+    local kismet, character = api("Engine.Default__KismetSystemLibrary"), api("Engine.Character")
+    local at = safe(function() return pawn:K2_GetActorLocation() end)
+    local here = vec(at)
+    if not kismet or not character or not here then return end
+    local people = {}
+    local ok, err = pcall(function() kismet:SphereOverlapActors(pawn, at, math.max(AROUND, inner + falloff + 300), {2}, character, {}, people) end)   -- 2: pawns
+    if not ok then
+        state.lines_next = math.huge
+        return log("people around not readable: " .. tostring(err))
+    end
+    local faded = nil
+    for _, entry in ipairs(people) do
+        -- One call per person, as there can be dozens: someone silent has only the body attached.
+        local _, children, count = pcall(function()
+            local list = entry:get().CapsuleComponent.AttachChildren
+            return list, #list
+        end)
+        for i = 1, type(count) == "number" and count > 1 and count or 0 do
+            local voice = safe(function() return children[i] end)
+            if valid(voice) and class_name(voice) == "SQEXSEADAudioComponent" then
+                local sound = safe(function() return voice.Sound end)
+                local name = valid(sound) and short_name(sound):lower()
+                if name and unfaded[name] and safe(function() return voice:IsPlaying() end) == true
+                    and not valid(safe(function() return voice.AttenuationSettings end)) then
+                    -- Its area's asset, for listener_facing = centre: a sound reads it when it starts, so from the next line on.
+                    if flat() then
+                        safe(function()
+                            local own = sound.AttenuationSettings.Attenuation
+                            if own.bSpatialize then
+                                own.bSpatialize = false
+                                log("no left and right for " .. short_name(sound.AttenuationSettings))
+                            end
+                        end)
+                    end
+                    local distance = logic.distance(here, vec(safe(function() return voice:K2_GetComponentLocation() end)))
+                    local gain = distance < math.huge and logic.gain(distance, inner, falloff) or 1
+                    local before = state.faded and state.faded[name]
+                    if math.abs(gain - (before or 1)) > 0.01 then
+                        safe(function() voice:AdjustVolume(0.15, gain) end)
+                        log(string.format("fade %s at %.0f cm: %.2f", name, distance, gain))
+                    else
+                        gain = before or 1
+                    end
+                    faded = faded or {}
+                    faded[name] = gain
+                end
+            end
+        end
+    end
+    state.faded = faded
+    if faded then state.lines_next = t + 0.1 end
+end
+
 -- Logging only: name each voice as it starts and ends, with its distance from the character and the camera.
 local function update_voices(t, pawn)
     if t < (state.voices_next or 0) then return end
@@ -305,6 +370,7 @@ local function tick()
     if f and t < (state.next_full or 0) then
         if valid(f.root) and valid(f.manager) then
             steer(f)
+            fade_lines(t, f.pawn)
             if follow_voices then update_voices(t, f.pawn) end
             return
         end
@@ -314,7 +380,7 @@ local function tick()
     check_assets(t)
     local pawn = current_pawn()
     if not pawn then return clear_listener("no party pawn") end
-    apply_listener(pawn)
+    apply_listener(pawn)   -- fade_lines has the ticks in between, so the two never add up in one frame
     if follow_voices then update_voices(t, pawn) end
 end
 
@@ -369,9 +435,8 @@ local function timed_tick()
     if not ok then log("tick error " .. tostring(err)) end
 end
 
--- Often only while something follows the camera or voices are logged; otherwise once a second is enough.
-local quick = follow_voices or (state.listener and settings.listener_facing == "camera")
-local every_ms = quick and settings.tick_ms or 1000
+-- Often enough for a line to fade while you walk; most ticks only turn the listener or do nothing.
+local every_ms = settings.tick_ms
 if LoopInGameThreadWithDelay then
     -- UE4SS 4: the loop runs on the game thread only. Lua on UE4SS's own loop thread at the same time as Lua on the game
     -- thread can corrupt the mod's memory and close the game.

@@ -185,6 +185,49 @@ class Mod(unittest.TestCase):
         self.assertEqual((W.listener.yaw, W.listener.roll), (0, 90))
         self.assertEqual([W.panned(p) for p in (self.MOB, self.SLU, self.LOOK)], [False, False, False])
 
+    LINE = "TK_SLU5B_60_0093_0010_8w04_0"                    # one of the three women in Wall Market, chapter 14
+
+    def test_a_line_without_the_games_fade(self):
+        W = self.start()
+        W.load()
+        W.run(3)
+        woman, passer_by = W.speaker(self.LINE, 150), W.speaker(self.LINE, 600, "Voice_Talk_Mob_SLU5B_Attenuation")
+        story = W.speaker("tk_slu5b_60_0060_0010_tfa_0", 600)
+        W.run(1)
+        self.assertEqual(woman.voice.gain, 1)                # within 2 m: as it is
+        for x, gain in ((600, 0.5), (900, 0.125), (1500, 0.001), (200, 1)):
+            woman.x = x
+            W.run(1)
+            self.assertAlmostEqual(woman.voice.gain, gain)
+        self.assertEqual((passer_by.voice.gain, story.voice.gain), (1, 1))   # the game fades the first; the second is party talk
+        woman.x = 600
+        W.run(1)
+        W.binds["V"](), W.binds["V"](), W.binds["V"]()          # 12.5, 15, the game's own
+        W.run(1)
+        self.assertEqual(woman.voice.gain, 1)
+
+    def test_centre_for_a_line_without_the_games_fade(self):
+        for extra, panned in (("listener_facing=centre", False), ("listener_facing=centre range_m=0", False), ("", True)):
+            W = self.start(extra)
+            W.load()
+            W.run(3)
+            woman, story = W.speaker(self.LINE, 150), W.speaker("tk_slu5b_60_0060_0010_tfa_0", 600)
+            W.run(1)
+            self.assertEqual(woman.voice.Sound.AttenuationSettings.Attenuation.bSpatialize, panned)
+            self.assertTrue(story.voice.Sound.AttenuationSettings.Attenuation.bSpatialize)
+
+    def test_no_search_with_the_games_range(self):
+        W = self.start("range_m=0")
+        W.load()
+        W.speaker(self.LINE, 600)
+        W.run(5)
+        self.assertIsNone(W.searches)
+
+    def test_gain(self):
+        gain = runtime().eval('(require("logic"))').gain
+        self.assertEqual([round(gain(d, 200, 800), 3) for d in (0, 200, 600, 1000, 9999)], [1, 1, 0.5, 0.001, 0.001])
+        self.assertEqual(gain(9999, -1, -1), 1)
+
     def test_missing_assets(self):
         W = self.start()
         W.objects = self.W.objects
