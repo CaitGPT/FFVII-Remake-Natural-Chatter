@@ -2,9 +2,8 @@
 
 ## 1.1.0 (not released)
 
-- A settings page in the game with reLink for Remake: on or off, hearing from your character or from the camera, sound direction, and
-  both ranges. Changes
-  apply at once. Without reLink the mod works as before.
+- A settings page in the game with reLink for Remake: on or off, hearing from your character or from the
+  camera, sound direction, and both ranges. Changes apply at once. Without reLink the mod works as before.
 - The settings are now in `NaturalChatter.ini`. The mod writes it at the first start with the values from your `settings.txt`, which it
   leaves as it is. Updates no longer replace your settings.
 - `hear_from = Character` or `Camera` replaces `listener_on_player = 1` or `0`.

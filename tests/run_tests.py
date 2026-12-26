@@ -82,6 +82,8 @@ class Logic(unittest.TestCase):
             for key, value in some.items():
                 if key == "listener_on_player":
                     key, value = "hear_from", "Camera"
+                if key == "listener_facing":
+                    value = value.capitalize()             # as the page writes it
                 self.assertIn(f"\r\n{key} = {value}\r\n", ini)
             self.assertEqual(ini.count("\n"), self.default.count("\n"))     # nothing added, nothing lost
             self.assertNotIn("\n", ini.replace("\r\n", ""))
@@ -92,7 +94,7 @@ class Logic(unittest.TestCase):
         for old in ("", "range_m = many\nlistener_facing = up\nthing = 1\n", "range_m =\n"):
             self.assertEqual(first(old), self.settings(self.default))
         self.assertEqual(first("range_m = 5\r\nrange_m = 7\r\nlistener_facing = Center")["range_m"], 7)
-        self.assertIn("\nlistener_facing = centre\r", self.L.first_ini(self.default, "listener_facing = Center"))
+        self.assertIn("\nlistener_facing = Centre\r", self.L.first_ini(self.default, "listener_facing = Center"))
         self.assertIn("\nrange_key = none\r", self.L.first_ini(self.default, "range_key =\n"))
         self.assertEqual(first("tick_ms = 100\n")["tick_ms"], 100)          # never in the file, but it was read
 
@@ -235,7 +237,7 @@ class Mod(unittest.TestCase):
         old = OLD.replace("range_m = 10\n", "range_m = 15\n").replace("facing = cloud", "facing = camera")
         W = self.start(files={"settings.txt": old})
         self.assertIn("\r\nrange_m = 15\r\n", self.read())
-        self.assertIn("\r\nlistener_facing = camera\r\n", self.read())
+        self.assertIn("\r\nlistener_facing = Camera\r\n", self.read())
         self.assertEqual((self.mod / "settings.txt").read_bytes().decode("utf-8"), old)      # untouched
         W.load()
         W.run(3)

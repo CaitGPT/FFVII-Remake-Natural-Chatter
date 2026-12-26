@@ -15,9 +15,9 @@ enabled = 1
 ; turns; cutscenes and loads keep the game's own listener. Camera = the game's own listener, all the time.
 hear_from = Character
 
-; Which way sounds pan: cloud = left and right follow your character's body, and turning the camera changes nothing;
-; camera = they follow the screen; centre = no left and right at all. Counts with hear_from = Character.
-listener_facing = cloud
+; Which way sounds pan: Cloud = left and right follow your character's body, and turning the camera changes nothing;
+; Camera = they follow the screen; Centre = no left and right at all. Counts with hear_from = Character.
+listener_facing = Cloud
 
 ; How far passers-by can be heard, in metres. Full volume within a fifth of this distance, an even fade to silence at
 ; it. 10 = full to 2 m, silent from 10 m. Try 7.5 for quieter streets, 12.5 or 15 for livelier ones. 0 = the game's own

@@ -125,7 +125,7 @@ function M.first_ini(default, old)
         local kind = type(M.DEFAULTS[key or ""])
         if kind == "boolean" then value = was[key] and "1" or "0"
         elseif kind == "number" then value = tonumber(value) and value
-        elseif key == "listener_facing" then value = ({cloud = true, camera = true, centre = true})[was[key]] and was[key]
+        elseif key == "listener_facing" then value = ({cloud = "Cloud", camera = "Camera", centre = "Centre"})[was[key]]
         elseif key == "range_key" and value == "" then value = "none" end
         if kind ~= "nil" and value then text = M.set_value(text, key, value) end
     end
