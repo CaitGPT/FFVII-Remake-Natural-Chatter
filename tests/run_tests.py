@@ -36,7 +36,7 @@ class Logic(unittest.TestCase):
         s = self.L.parse_settings(self.default)
         self.assertEqual(dict(s), dict(self.L.DEFAULTS))
         self.assertEqual(self.settings(OLD), self.settings(self.default))
-        self.assertEqual((s.enabled, s.listener_on_player, s.probe, s.log, s.cost), (True, True, False, False, False))
+        self.assertEqual((s.enabled, s.hear_from, s.probe, s.log, s.cost), (True, "character", False, False, False))
         self.assertEqual(tuple(self.L.asset_range(s)), (200, 800))
         self.assertEqual(tuple(self.L.crowd_range(s)), (80, 320))
 
@@ -75,8 +75,13 @@ class Logic(unittest.TestCase):
         for some in [{k: v} for k, v in new.items()] + [new, {}]:
             old = change(some)
             ini = self.L.first_ini(self.default, old)
-            self.assertEqual(self.settings(ini), self.settings(old), some)
+            want = self.settings(old)
+            if some.get("listener_on_player") == "0":
+                want["hear_from"] = "camera"
+            self.assertEqual(self.settings(ini), want, some)
             for key, value in some.items():
+                if key == "listener_on_player":
+                    key, value = "hear_from", "Camera"
                 self.assertIn(f"\r\n{key} = {value}\r\n", ini)
             self.assertEqual(ini.count("\n"), self.default.count("\n"))     # nothing added, nothing lost
             self.assertNotIn("\n", ini.replace("\r\n", ""))
@@ -192,7 +197,7 @@ class Mod(unittest.TestCase):
         self.assertEqual(W.listener.root.GetAddress(), W.leader.RootComponent.GetAddress())
 
     def test_games_own_values(self):
-        W = self.start("range_m=0 crowd_range_m=0 listener_on_player=0")
+        W = self.start("range_m=0 crowd_range_m=0 hear_from=Camera")
         W.load()
         W.run(3)
         self.assertEqual([self.d(p) for p in (self.MOB, self.SLU, self.LOOK)], [(500, 2000), (200, 1800), (200, 800)])
@@ -279,10 +284,10 @@ class Mod(unittest.TestCase):
         self.page("listener_facing", "Camera")
         W.run(1.2)
         self.assertEqual((W.listener.roll, W.listener.yaw, W.panned(self.MOB)), (0, 90, True))
-        self.page("listener_on_player", 0)
+        self.page("hear_from", "Camera")
         W.run(1.2)
         self.assertIsNone(W.listener)
-        self.page("listener_on_player", 1)
+        self.page("hear_from", "Character")
         W.run(1.2)
         self.assertIsNotNone(W.listener)
         self.page("enabled", 0)
@@ -293,6 +298,38 @@ class Mod(unittest.TestCase):
         W.run(1.2)
         self.assertEqual((self.d(self.MOB), self.d(self.LOOK)), ((300, 1200), (1, 1)))
         self.assertIsNotNone(W.listener)
+
+    def test_hear_from_around_a_scene(self):
+        """Changed while a scene or the upgrade menu has given the listener back: right from the moment they end."""
+        W = self.start()
+        W.load()
+        W.run(3)
+        for away, back in (("control", True), ("camera_x", 300)):
+            for value, on in (("Camera", False), ("Character", True)):
+                W[away] = False if away == "control" else 100000
+                W.menu_open = True
+                self.page("hear_from", value)
+                W.run(1.2)
+                self.assertIsNone(W.listener)
+                W[away] = back
+                W.menu_open = False
+                W.run(1.2)
+                self.assertEqual(W.listener is not None, on)
+
+    def test_hear_from_in_the_middle_of_a_line(self):
+        W = self.start()
+        W.load()
+        W.run(3)
+        woman = W.speaker(self.LINE, 600)
+        W.run(1)
+        W.menu_open = True
+        self.page("hear_from", "Camera")
+        W.run(1.2)
+        self.assertIsNone(W.listener)
+        self.assertAlmostEqual(woman.voice.gain, 0.5)        # still fading
+        woman.x = 900
+        W.run(1)
+        self.assertAlmostEqual(woman.voice.gain, 0.125)
 
     def test_a_change_just_before_the_menu_closes(self):
         W = self.start()
@@ -415,7 +452,7 @@ class Mod(unittest.TestCase):
             self.assertTrue(story.voice.Sound.AttenuationSettings.Attenuation.bSpatialize)
 
     def test_a_line_without_the_games_fade_and_the_games_listener(self):
-        W = self.start("listener_on_player=0")
+        W = self.start("hear_from=Camera")
         W.load()
         W.run(3)
         woman = W.speaker(self.LINE, 600)
@@ -519,7 +556,7 @@ class Page(unittest.TestCase):
         page, live = json.loads(self.PATH.read_text(encoding="utf-8")), set(logic.LIVE.values())
         for s in page["settings"]:
             default = logic.DEFAULTS[s["id"]]
-            self.assertEqual(s["default"].lower() if isinstance(default, str) and s["id"] != "range_key" else s["default"], default)
+            self.assertEqual(s["default"].lower() if s["id"] in ("hear_from", "listener_facing") else s["default"], default)
             self.assertEqual(s.get("apply") == "live", s["id"] in live, s["id"])
             self.assertLessEqual(len(s["label"]), 40)          # reLink cuts longer ones
             self.assertLessEqual(len(s["help"]), 160)

@@ -51,8 +51,8 @@ local function log(line)
     end
 end
 
-print(string.format("[NaturalChatter] loaded from %s; enabled=%s listener_on_player=%s range_m=%s crowd_range_m=%s\n",
-    MOD_DIR, tostring(settings.enabled), tostring(settings.listener_on_player), tostring(settings.range_m),
+print(string.format("[NaturalChatter] loaded from %s; enabled=%s hear_from=%s range_m=%s crowd_range_m=%s\n",
+    MOD_DIR, tostring(settings.enabled), settings.hear_from, tostring(settings.range_m),
     tostring(settings.crowd_range_m)))
 
 local function safe(f, ...)
@@ -97,7 +97,7 @@ local function address_of(object) return safe(function() return object:GetAddres
 
 -- Runtime state. mode (probe key only): "settings", "vanilla" (the game's distances) or "mute".
 local state = {
-    controller = nil, mode = "settings", assets_next = 0, listener = settings.listener_on_player,
+    controller = nil, mode = "settings", assets_next = 0, listener = settings.hear_from == "character",
     voices = {}, flattened = {},
 }
 local function mode() return settings.enabled and state.mode or "vanilla" end
@@ -116,7 +116,7 @@ local ASSETS = {
 local function flat()
     if mode() == "vanilla" then return false end
     if state.flat ~= nil then return state.flat end   -- probe key only
-    return settings.listener_on_player and settings.listener_facing == "centre"
+    return settings.hear_from == "character" and settings.listener_facing == "centre"
 end
 
 -- Write one asset's distances. It is looked up by path each time and not kept: a freed object can close the game.
@@ -194,7 +194,7 @@ local function read_settings()
     for _, k in ipairs(logic.LIVE) do
         if settings[k] ~= fresh[k] then
             changed = (changed and changed .. ", " or "") .. k .. " " .. tostring(fresh[k])
-            if k == "listener_on_player" then state.listener = fresh[k] end
+            if k == "hear_from" then state.listener = fresh[k] == "character" end
             settings[k] = fresh[k]
         end
     end

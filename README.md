@@ -16,7 +16,7 @@ It is a port of our [Rebirth mod](https://github.com/CaitGPT/FFVII-Rebirth-Natur
 Conversations, story lines, and enemy and party voices keep the game's own range. Conversations and cutscenes keep the game's own
 camera listener, and so do menus with a stage of their own, such as weapon upgrades. In the field and in fights every sound is heard from your character, so fights are slightly quieter (1 to 2 dB on
 average in our test), and left and right follow the way your character faces, not the screen. `listener_facing = camera` makes them
-follow the screen, and `listener_on_player = 0` puts the listener back on the camera.
+follow the screen, and `hear_from = Camera` puts the listener back on the camera.
 
 ## Install
 

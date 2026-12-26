@@ -3,8 +3,8 @@ local M = {}
 
 M.DEFAULTS = {
     enabled = true,
-    -- 1: the listener stands on the character you control instead of the camera. 0 = the game's own listener.
-    listener_on_player = true,
+    -- "character": the listener stands on the character you control. "camera" = the game's own listener.
+    hear_from = "character",
     -- Which way that listener faces, so which way sounds pan: "cloud" (left and right follow the character's body),
     -- "camera" (they follow the screen) or "centre" (no panning at all).
     listener_facing = "cloud",
@@ -33,15 +33,16 @@ M.DEFAULTS = {
 local function trim(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
 
 -- The settings main.lua takes over while the game runs; the others count from the start of the game.
-M.LIVE = {"enabled", "listener_on_player", "listener_facing", "range_m", "crowd_range_m", "range_steps", "asset_inner_cm",
+M.LIVE = {"enabled", "hear_from", "listener_facing", "range_m", "crowd_range_m", "range_steps", "asset_inner_cm",
     "asset_falloff_cm"}
+
+local ON = {["1"] = true, ["true"] = true, on = true, yes = true}
 
 -- A line's key (in lower case) and value, or nothing. Reads NaturalChatter.ini and the settings.txt of 1.0.2 and earlier.
 local function key_value(line)
     local key, value = line:match("^%s*([%w_]+)%s*=(.*)$")
     if key then return key:lower(), trim((value:gsub("[;#].*$", ""))) end
 end
-local ON = {["1"] = true, ["true"] = true, on = true, yes = true}
 
 function M.parse_settings(text)
     local out = {}
@@ -59,6 +60,7 @@ function M.parse_settings(text)
             out[key] = value
         end
     end
+    out.hear_from = out.hear_from:lower() == "camera" and "camera" or "character"
     out.listener_facing = out.listener_facing:lower()
     if out.listener_facing == "center" then out.listener_facing = "centre" end
     if out.tick_ms < 50 then out.tick_ms = 50 end
@@ -119,6 +121,7 @@ function M.first_ini(default, old)
     local was = M.parse_settings(old)
     for line in (old or ""):gmatch("[^\r\n]+") do
         local key, value = key_value(line)
+        if key == "listener_on_player" then key, value = "hear_from", ON[value:lower()] and "Character" or "Camera" end
         local kind = type(M.DEFAULTS[key or ""])
         if kind == "boolean" then value = was[key] and "1" or "0"
         elseif kind == "number" then value = tonumber(value) and value

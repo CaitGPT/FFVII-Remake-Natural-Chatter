@@ -11,12 +11,12 @@ return [[
 ; 1 = on, 0 = the game's own ranges and listener. (Lines still wait longer before they repeat: that part is the pak file.)
 enabled = 1
 
-; 1: you hear from where your character stands, so a passer-by's loudness doesn't change as the camera turns.
-; In cutscenes and loads the game's own listener is kept. 0 = the game's own listener, the camera.
-listener_on_player = 1
+; Where you hear from. Character = where your character stands, so a passer-by's loudness doesn't change as the camera
+; turns; cutscenes and loads keep the game's own listener. Camera = the game's own listener, all the time.
+hear_from = Character
 
 ; Which way sounds pan: cloud = left and right follow your character's body, and turning the camera changes nothing;
-; camera = they follow the screen; centre = no left and right at all.
+; camera = they follow the screen; centre = no left and right at all. Counts with hear_from = Character.
 listener_facing = cloud
 
 ; How far passers-by can be heard, in metres. Full volume within a fifth of this distance, an even fade to silence at

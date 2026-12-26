@@ -17,16 +17,17 @@
             "apply": "live"
         },
         {
-            "id": "listener_on_player",
-            "label": "Hear from your character",
-            "help": "On: sounds are heard from where your character stands. Off: from the camera, as the game does it.",
-            "default": true,
+            "id": "hear_from",
+            "label": "Hear from",
+            "help": "Character: you hear from where your character stands. Camera: from the camera, as in the game without the mod.",
+            "default": "Character",
+            "choices": ["Character", "Camera"],
             "apply": "live"
         },
         {
             "id": "listener_facing",
             "label": "Sound direction",
-            "help": "Left and right follow your character's body (Cloud), the screen (Camera) or nothing (Centre). Needs Hear from your character.",
+            "help": "Left and right follow your character's body (Cloud), the screen (Camera) or nothing (Centre). Only with Hear from: Character.",
             "default": "Cloud",
             "choices": ["Cloud", "Camera", "Centre"],
             "apply": "live"
@@ -43,8 +44,8 @@
         },
         {
             "id": "crowd_range_m",
-            "label": "Crowd reaction range (metres)",
-            "help": "How far away you can hear gasps and grunts from people you bump into. 0 is the game's own range, 10 metres. -1 turns them off.",
+            "label": "Crowd reactions (metres)",
+            "help": "How far away you can hear gasps and grunts from people you bump into. 0 is the game's own, 10 metres. -1: never.",
             "default": 4,
             "min": -1,
             "max": 10,
