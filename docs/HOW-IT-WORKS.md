@@ -68,7 +68,8 @@ Read from the Epic copy's packages and executable (`ff7remake_.exe`, SHA-256 `64
 
   With `centre` the mod now also turns `bSpatialize` off on its three passer-by and crowd assets. The lines below use their
   area's own asset, which is changed when the first of them is met; a sound reads it when it starts, so it counts from the next
-  line on [not yet checked in the game].
+  line on. One of the three women's lines behind Cloud: +13.9 dB with the asset as the game has it, 0.0 from all four sides
+  once the mod had changed it.
 - **Voices that never fade.** The action that starts a passer-by's line names a distance rule (`EventPriorityDeclineID`), and
   with it the line gets the short passer-by asset. Some background talk names none and falls back to the area's asset: in
   Wall Market full to 8 m, then a fade over 2 km. The three women are `act080_SLU5B_60_FT_0030`. `tools/build_lines.py` lists
