@@ -2,6 +2,8 @@
 -- A port of our Rebirth mod (same name). What differs between the games is in docs/HOW-IT-WORKS.md.
 --
 -- - Passer-by voices and the crowd's grunts carry less far: the game's own three attenuation assets get new distances.
+--   A fourth, the weapon upgrade menu's unlock sound, is played at the menu's own stage, far from the character: it is
+--   set to be heard from anywhere, or moving the listener would silence it.
 -- - The listener stands on the character you control, so turning the camera doesn't change how loud a passer-by is.
 -- - The longer wait before a line repeats is in the data pak, not here.
 local MOD_DIR = package.path:match("([^;]*[\\/]NaturalChatter[\\/])[Ss]cripts[\\/]%?%.lua")
@@ -88,7 +90,17 @@ local ASSETS = {
     {name = "Voice_Talk_Mob_Attenuation", folder = "Resident/", range = logic.asset_range},
     {name = "Voice_Talk_Mob_SLU5B_Attenuation", folder = "Resident/", range = logic.asset_range},
     {name = "Voice_Mob_Look_Attenuation", folder = "Character/", range = logic.crowd_range},
+    {name = "Weapon_Up", folder = "Resident/", range = logic.menu_range, menu = true},
 }
+
+-- Whether an asset's sounds should have no left and right: the menu's while the listener is on the character, and with
+-- listener_facing = centre the passers-by and the crowd (a turned listener alone can't centre someone at your side).
+local function flat(a)
+    if state.mode == "vanilla" then return false end
+    if a.menu then return settings.listener_on_player end
+    if state.flat ~= nil then return state.flat end   -- probe key only
+    return settings.listener_on_player and settings.listener_facing == "centre"
+end
 
 -- Write one asset's distances. It is looked up by path each time and not kept: a freed object can close the game.
 local function apply_asset(a)
@@ -101,29 +113,34 @@ local function apply_asset(a)
         local falloff = safe(function() return att.FalloffDistance end)
         if type(inner) == "number" and type(falloff) == "number" then
             a.vanilla = {inner, falloff}
+            a.panned = safe(function() return att.bSpatialize end)
             log(string.format("%s: the game's inner %s falloff %s", a.name, inner, falloff))
         end
     end
     if not att or not a.vanilla then log(a.name .. ": distances not readable, left alone") return true end
     local inner, falloff = -1, -1
     if state.mode == "settings" then inner, falloff = a.range(settings)
-    elseif state.mode == "mute" then inner, falloff = 1, 1 end
+    elseif state.mode == "mute" and not a.menu then inner, falloff = 1, 1 end
     if inner < 0 then inner = a.vanilla[1] end
     if falloff < 0 then falloff = a.vanilla[2] end
-    local address, key = address_of(object), inner .. "/" .. falloff
+    local panned = a.panned
+    if panned ~= nil and flat(a) then panned = false end
+    local address, key = address_of(object), inner .. "/" .. falloff .. "/" .. tostring(panned)
     if a.address == address and a.key == key then return true end
     local ok = pcall(function()
         att.AttenuationShapeExtents.X = inner
         att.FalloffDistance = falloff
+        if panned ~= nil then att.bSpatialize = panned end
     end)
     a.address, a.key = address, key
-    log(string.format("%s set: %s inner %s falloff %s, reads back %s %s%s", a.name, state.mode, inner, falloff,
+    log(string.format("%s set: %s inner %s falloff %s, reads back %s %s, left/right %s%s", a.name, state.mode, inner, falloff,
         tostring(safe(function() return object.Attenuation.AttenuationShapeExtents.X end)),
-        tostring(safe(function() return object.Attenuation.FalloffDistance end)), ok and "" or " (write failed)"))
+        tostring(safe(function() return object.Attenuation.FalloffDistance end)),
+        tostring(safe(function() return object.Attenuation.bSpatialize end)), ok and "" or " (write failed)"))
     return true
 end
 
--- After a load the game may have a new copy of an asset: all three are checked again, one a second. One that isn't
+-- After a load the game may have a new copy of an asset: all four are checked again, one a second. One that isn't
 -- there yet is tried twice more, 5 s apart.
 local function check_assets(t)
     if t < state.assets_next then return end
@@ -314,6 +331,14 @@ if settings.probe then
         state.listener = not state.listener
         state.next_full = 0
         log("listener on the character wanted: " .. tostring(state.listener))
+    end)
+    -- Ctrl+Shift+J: left and right follow the character -> centre by turning the listener -> centre, and the assets flat too.
+    key("J", function()
+        local was = state.flat and 3 or state.facing == "centre" and 2 or 1
+        state.facing, state.flat = was == 3 and "cloud" or "centre", was == 2
+        state.next_full = 0
+        apply_all_assets()
+        log("facing " .. state.facing .. ", assets flat: " .. tostring(state.flat))
     end)
     -- Ctrl+Shift+M: where everything is, for matching a meter reading.
     key("M", function()

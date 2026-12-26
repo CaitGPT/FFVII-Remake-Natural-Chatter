@@ -18,15 +18,17 @@ W.objects = {}
 function W.asset(path, inner, falloff)
     local name = path:match("([^/]+)$")
     W.objects[base .. path .. "." .. name] = object("SoundAttenuation",
-        {name = name, Attenuation = {AttenuationShapeExtents = {X = inner}, FalloffDistance = falloff}})
+        {name = name, Attenuation = {AttenuationShapeExtents = {X = inner}, FalloffDistance = falloff, bSpatialize = true}})
 end
 W.asset("Resident/Voice_Talk_Mob_Attenuation", 500, 2000)
 W.asset("Resident/Voice_Talk_Mob_SLU5B_Attenuation", 200, 1800)
 W.asset("Character/Voice_Mob_Look_Attenuation", 200, 800)
+W.asset("Resident/Weapon_Up", 5000, 10000)
 function W.distances(path)
     local a = W.objects[base .. path .. "." .. path:match("([^/]+)$")].Attenuation
     return a.AttenuationShapeExtents.X, a.FalloffDistance
 end
+function W.panned(path) return W.objects[base .. path .. "." .. path:match("([^/]+)$")].Attenuation.bSpatialize end
 W.objects["/Script/EndGame.Default__EndMenuAPI"] = object("EndMenuAPI",
     {AddMessageLog_AnyThread = function(_, ...)
         assert(select("#", ...) == 3, "wrong argument count")   -- as the game's own: icon, text, effect

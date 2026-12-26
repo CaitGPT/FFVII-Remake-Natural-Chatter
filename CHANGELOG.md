@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased (not yet checked in the game)
+
+- The sound of a weapon's new sub-core unlocking plays again in the upgrade menu.
+- `listener_facing = centre` also takes left and right off the passers-by and crowd sounds themselves. `center` works too.
+
 ## 1.0.1
 
 The download now carries install instructions for Vortex (1.14 or later). Vortex installed only the pak and left out the UE4SS part of

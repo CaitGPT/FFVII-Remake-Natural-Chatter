@@ -42,6 +42,10 @@ class Logic(unittest.TestCase):
         self.assertEqual(self.L.next_range("7.5 10 12.5 15 0", 0), 7.5)
         self.assertEqual(self.L.set_range_in_text("# a\nrange_m = 10\nx = 1\n", 12.5), "# a\nrange_m = 12.5\nx = 1\n")
 
+    def test_centre_in_both_spellings(self):
+        for text in ("centre", "center", "Centre"):
+            self.assertEqual(self.L.parse_settings(f"listener_facing = {text}\n").listener_facing, "centre")
+
     def test_classify(self):
         v = "SQEXSEADSound /Game/GameContents/Sound/Voice/US/"
         self.assertEqual(self.L.classify(v + "Field/030-SLUM7/TK_SLUM7/x", "Voice_Talk_Mob_Attenuation"), "mob")
@@ -153,6 +157,24 @@ class Mod(unittest.TestCase):
         self.assertIn("\nrange_m = 12.5\n", (self.mod / "settings.txt").read_text(encoding="utf-8"))
         W.binds["V"](), W.binds["V"]()                          # 15, then 0: the game's own
         self.assertEqual((self.d(self.MOB), self.d(self.SLU)), ((500, 2000), (200, 1800)))
+
+    def test_unlock_sound_in_the_upgrade_menu(self):
+        up = "Resident/Weapon_Up"
+        W = self.start("range_m=0")
+        W.load()
+        W.run(6)
+        self.assertEqual((self.d(up), W.panned(up), W.panned(self.MOB)), ((10000000, 10000), False, True))
+        W = self.start("listener_on_player=0")                # the camera hears it: the game's own
+        W.load()
+        W.run(6)
+        self.assertEqual((self.d(up), W.panned(up)), ((5000, 10000), True))
+
+    def test_centre(self):
+        W = self.start("listener_facing=centre")
+        W.load()
+        W.run(6)
+        self.assertEqual((W.listener.yaw, W.listener.roll), (0, 90))
+        self.assertEqual([W.panned(p) for p in (self.MOB, self.SLU, self.LOOK)], [False, False, False])
 
     def test_missing_assets(self):
         W = self.start()
