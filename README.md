@@ -55,6 +55,9 @@ chapter 1, a boss fight with three party members, and a 32-minute session with 1
 release. Version 1.0.2 uses about 3 ms of the game's time each second in a busy street. We also followed the install steps above with the official downloads, and the mod worked beside UE4SS's
 bundled mods.
 
+Version 1.1.0: the settings page with reLink for Remake, on the title screen and in the pause menu, beside five other mods. We checked
+that from the mod's log, not by ear.
+
 Vortex 2.12.0 put every file of version 1.0.1 in its place in a test folder; we have not started the game after a Vortex install.
 
 Not tested: the Steam version, INTERmission, a controller, and chapters 2 and 15.

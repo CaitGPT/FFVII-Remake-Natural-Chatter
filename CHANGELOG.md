@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.0 (not released)
+## 1.1.0
 
 - A settings page in the game with reLink for Remake: on or off, hearing from your character or from the
   camera, sound direction, and both ranges. Changes apply at once. Without reLink the mod works as before.
