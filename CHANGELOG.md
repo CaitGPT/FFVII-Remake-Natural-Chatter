@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Sound direction `Centre`: passers-by and crowd reactions fade with distance again. In 1.0.2 and 1.1.0 they stayed at full
+  volume up to the edge of the range and were silent beyond it.
+
 ## 1.1.0
 
 - A settings page in the game with reLink for Remake: on or off, hearing from your character or from the

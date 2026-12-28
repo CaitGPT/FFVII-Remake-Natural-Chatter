@@ -453,6 +453,56 @@ class Mod(unittest.TestCase):
             self.assertEqual(woman.voice.Sound.AttenuationSettings.Attenuation.bSpatialize, panned)
             self.assertTrue(story.voice.Sound.AttenuationSettings.Attenuation.bSpatialize)
 
+    def test_centre_fades_everyone(self):
+        """Without left and right the game doesn't fade a sound, so the mod does (measured in the game, 2026-12-28)."""
+        W = self.start("listener_facing=centre")
+        W.load()
+        W.run(3)
+        mob, crowd = W.speaker("tk_slum7_5950_0010_db20_0", 600, self.MOB.split("/")[-1]), W.speaker("vo_man_01", 240, self.LOOK.split("/")[-1])
+        twin = W.speaker("vo_man_01", 80, self.LOOK.split("/")[-1])        # the same sound from two people at once
+        story = W.speaker("pv_slum7_5605_0010_chd_0", 600, "Voice_Other_Attenuation")
+        W.run(1)
+        self.assertAlmostEqual(mob.voice.gain, 0.5)
+        self.assertAlmostEqual(crowd.voice.gain, 0.5)
+        self.assertEqual((twin.voice.gain, story.voice.gain), (1, 1))
+        for x, gain in ((800, 0.25), (1100, 0.001), (150, 1)):
+            mob.x = x
+            W.run(1)
+            self.assertAlmostEqual(mob.voice.gain, gain)
+
+    def test_centre_with_the_games_range(self):
+        W = self.start("listener_facing=centre range_m=0")
+        W.load()
+        W.run(3)
+        mob = W.speaker("tk_slum7_5950_0010_db20_0", 1500, self.MOB.split("/")[-1])
+        W.run(1)
+        self.assertAlmostEqual(mob.voice.gain, 0.5)          # the game's own 5 m and 25 m
+
+    def test_centre_chosen_in_the_middle_of_a_line(self):
+        W = self.start()
+        W.load()
+        W.run(3)
+        old = W.speaker("tk_slum7_5950_0010_db20_0", 600, self.MOB.split("/")[-1])
+        W.run(1)
+        self.assertEqual(old.voice.gain, 1)                  # Cloud: the game fades it
+        W.menu_open = True
+        self.page("listener_facing", "Centre")
+        W.run(2)
+        W.menu_open = False
+        new = W.speaker("tk_slum7_5950_0020_db17_0", 600, self.MOB.split("/")[-1])
+        W.run(1)
+        self.assertEqual(old.voice.gain, 1)                  # it still has the game's fade: not twice
+        self.assertAlmostEqual(new.voice.gain, 0.5)
+        W.menu_open = True
+        self.page("listener_facing", "Cloud")
+        W.run(2)
+        new.x = 800
+        W.run(1)
+        self.assertAlmostEqual(new.voice.gain, 0.25)         # it started without the game's fade: ours to its end
+        late = W.speaker("tk_slum7_6930_0010_db09_0", 600, self.MOB.split("/")[-1])
+        W.run(1)
+        self.assertEqual(late.voice.gain, 1)
+
     def test_a_line_without_the_games_fade_and_the_games_listener(self):
         W = self.start("hear_from=Camera")
         W.load()

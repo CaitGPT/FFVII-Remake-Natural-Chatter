@@ -142,6 +142,7 @@ local function apply_asset(a)
     if falloff < 0 then falloff = a.vanilla[2] end
     local panned = a.panned
     if panned ~= nil and flat() then panned = false end
+    a.inner, a.falloff = inner, falloff
     local address, key = address_of(object), inner .. "/" .. falloff .. "/" .. tostring(panned)
     if a.address == address and a.key == key then return true end
     local ok = pcall(function()
@@ -324,13 +325,23 @@ end
 -- line plays on a component on its speaker, so the people around the character are looked at, twice a second and more
 -- often while one of these lines plays, and the line's volume follows the distance. Nothing found here is kept: a
 -- finished line's component is freed.
+-- With listener_facing = centre the same goes for every passer-by and the crowd: a sound without left and right gets no
+-- fade from the game, only silence beyond its range [game, 2026-12-28]. A line that was already playing when centre was
+-- chosen has the game's fade and is left alone (state.others).
 local AROUND = 3000
+local function asset_of(voice)
+    local name = short_name(safe(function() return voice.AttenuationSettings end))
+    for _, a in ipairs(ASSETS) do if a.name == name then return a end end
+end
 local function fade_lines(t, pawn)
     if t < (state.lines_next or 0) then return end
-    state.lines_next = t + 0.45
+    local centre = flat()
+    state.lines_next = t + (centre and 0.2 or 0.45)
+    if not centre then state.others = nil end
+    local first = centre and not state.others
     local inner, falloff = -1, -1
     if mode() == "settings" then inner, falloff = logic.asset_range(settings) elseif mode() == "mute" then inner, falloff = 0, 0 end
-    if inner < 0 and not state.faded and not flat() then return end
+    if inner < 0 and not state.faded and not centre then return end
     local kismet, character = api("Engine.Default__KismetSystemLibrary"), api("Engine.Character")
     local at = safe(function() return pawn:K2_GetActorLocation() end)
     local here = vec(at)
@@ -341,7 +352,7 @@ local function fade_lines(t, pawn)
         state.lines_next = math.huge
         return log("people around not readable: " .. tostring(err))
     end
-    local faded = nil
+    local faded, others = nil, centre and {} or nil
     for _, entry in ipairs(people) do
         -- One call per person, as there can be dozens: someone silent has only the body attached.
         local _, children, count = pcall(function()
@@ -353,10 +364,15 @@ local function fade_lines(t, pawn)
             if valid(voice) and class_name(voice) == "SQEXSEADAudioComponent" then
                 local sound = safe(function() return voice.Sound end)
                 local name = valid(sound) and short_name(sound):lower()
-                if name and unfaded[name] and safe(function() return voice:IsPlaying() end) == true
+                local id = name and name .. "@" .. tostring(address_of(voice))
+                local before = id and state.faded and state.faded[id]
+                local asset = name and (centre or before) and asset_of(voice)
+                if asset and safe(function() return voice:IsPlaying() end) ~= true then asset = nil end
+                if asset and centre and (first or state.others[id]) then others[id], asset = true, nil end
+                if asset or name and unfaded[name] and safe(function() return voice:IsPlaying() end) == true
                     and not valid(safe(function() return voice.AttenuationSettings end)) then
                     -- Its area's asset, for listener_facing = centre: a sound reads it when it starts, so from the next line on.
-                    if flat() then
+                    if centre and not asset then
                         safe(function()
                             local own = sound.AttenuationSettings.Attenuation
                             if own.bSpatialize then
@@ -368,21 +384,22 @@ local function fade_lines(t, pawn)
                         end)
                     end
                     local distance = logic.distance(here, vec(safe(function() return voice:K2_GetComponentLocation() end)))
-                    local gain = distance < math.huge and logic.gain(distance, inner, falloff) or 1
-                    local before = state.faded and state.faded[name]
+                    local full, fade = inner, falloff
+                    if asset then full, fade = asset.inner or -1, asset.falloff or -1 end
+                    local gain = distance < math.huge and logic.gain(distance, full, fade) or 1
                     if math.abs(gain - (before or 1)) > 0.01 then
-                        safe(function() voice:AdjustVolume(0.15, gain) end)
+                        safe(function() voice:AdjustVolume(before and 0.15 or 0.05, gain) end)
                         log(string.format("fade %s at %.0f cm: %.2f", name, distance, gain))
                     else
                         gain = before or 1
                     end
                     faded = faded or {}
-                    faded[name] = gain
+                    faded[id] = gain
                 end
             end
         end
     end
-    state.faded = faded
+    state.faded, state.others = faded, others
     if faded then state.lines_next = t + 0.1 end
 end
 

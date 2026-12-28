@@ -135,5 +135,29 @@ left alone.
 reLink writes a change to the INI at once. Opening a small file on the game thread usually takes well under a millisecond but can take
 tens of them, so the mod reads the INI only while the game's menu is open (`EndMenuAPI:IsPauseMenuClosed`, once a second), once when it
 closes and once after a load. Ctrl+Shift+V reads the file before it steps and changes only `range_m` in it, as reLink does with its own
-rows. reLink reads the values when Options opens, so a step made with the page open shows when Options is opened again. Tested offline
-only so far.
+rows. reLink reads the values when Options opens, so a step made with the page open shows when Options is opened again.
+
+Measured in the game (2026-12-28, Epic, UE4SS 4.0.0, reLink for Remake 1.2.0; Sector 7 slums, music and effects muted). One street line
+and one crowd grunt were replayed at set distances, after each change on the page. Peak level against the same sound inside the
+full-volume distance, in dB; silent = no louder than the muted game, about -87:
+
+| Setting | Ahead of Cloud | By the formula |
+| --- | --- | --- |
+| Passer-by range 15 | 6 m -2.5, 12 m -11.0 | -2.5, -12.0 |
+| Passer-by range 10 | 5 m -4.1, 6 m -6.1, 8 m -12.2, 12 m silent | -4.1, -6.0, -12.0, silent |
+| Passer-by range 5 | 3 m -6.0, 6 m silent | -6.0, silent |
+| Passer-by range 0 | 6 m -0.5, 12 m -4.4 | -0.4, -3.7 |
+| Crowd 4 | 2.4 m -7.6, 6 m silent | -6.0, silent |
+| Crowd 0 | 2.4 m -2.0, 6 m -7.6 | -0.4, -6.0 |
+| Crowd -1 | 0.75 m silent | silent |
+| Enabled off (range 10) | 12 m -1.0, 40 dB to the right (the camera's side) | heard |
+| Enabled on again | 12 m silent | silent |
+
+- Hear from, speaker 5 m ahead of Cloud: Character -4.1 with the camera behind him and in front of him; Camera -13.0 (camera 8.2 m
+  from the speaker) and -0.7 (2.2 m).
+- Sound direction, speaker 5 m to Cloud's right: Cloud 45 dB to the right wherever the camera is; Camera 45 dB to the right with the
+  camera behind him, 45 dB to the left with it in front; Centre 0.0.
+- **Centre had no fade** (1.0.2 and 1.1.0): range 10 gave 0.0 dB at 1.9, 5, 6 and 8 m and silence at 12 m. With `bSpatialize` off the
+  game's audio engine skips the fade and only keeps the cut. `OmniRadius` changes nothing here. With the listener's tilt alone the fade
+  is there, but 5 m to the right is -1.3 dB and 5 m behind -9.1. So the mod now fades these voices itself with `AdjustVolume`, five times
+  a second or more, as it does for the lines without a distance [tested offline only].
