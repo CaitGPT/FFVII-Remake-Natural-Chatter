@@ -327,8 +327,18 @@ end
 -- finished line's component is freed.
 -- With listener_facing = centre the same goes for every passer-by and the crowd: a sound without left and right gets no
 -- fade from the game, only silence beyond its range [game, 2026-12-28]. A line that was already playing when centre was
--- chosen has the game's fade and is left alone (state.others).
+-- chosen has the game's fade and is left alone (state.others). Each line starts at full volume until it is found, so with
+-- centre the people within the crowd's range are looked at at every loop (a grunt lasts a third of a second), those within
+-- the longest range about 15 times a second, and everyone further off twice a second.
 local AROUND = 3000
+local function centre_reach()   -- the longest range and the crowd's, with 2 m to spare
+    local longest, crowd = 0, 0
+    for _, a in ipairs(ASSETS) do
+        crowd = (a.inner or 0) + (a.falloff or 0)   -- the last one
+        longest = math.max(longest, crowd)
+    end
+    return math.min(AROUND, longest + 200), math.min(AROUND, crowd + 200)
+end
 local function asset_of(voice, sound)
     local own = safe(function() return voice.AttenuationSettings end)
     if not valid(own) then own = safe(function() return sound.AttenuationSettings end) end   -- the crowd's is on the sound
@@ -338,9 +348,18 @@ end
 local function fade_lines(t, pawn)
     if t < (state.lines_next or 0) then return end
     local centre = flat()
-    state.lines_next = t + (centre and 0.2 or 0.45)
+    local reach, near = nil, nil
+    if centre then reach, near = centre_reach() end
+    state.lines_next = t + (centre and 0.01 or 0.45)
     if not centre then state.others = nil end
     local first = centre and not state.others
+    local wide = not centre or first or t >= (state.wide_next or 0)
+    if wide then state.wide_next = t + 0.45 end
+    if centre and (wide or t >= (state.reach_next or 0)) then
+        state.reach_next = t + (reach > 1500 and 0.12 or 0.06)
+    else
+        reach = near
+    end
     local inner, falloff = -1, -1
     if mode() == "settings" then inner, falloff = logic.asset_range(settings) elseif mode() == "mute" then inner, falloff = 0, 0 end
     if inner < 0 and not state.faded and not centre then return end
@@ -349,12 +368,12 @@ local function fade_lines(t, pawn)
     local here = vec(at)
     if not kismet or not character or not here then return end
     local people = {}
-    local ok, err = pcall(function() kismet:SphereOverlapActors(pawn, at, math.max(AROUND, inner + falloff + 300), {2}, character, {}, people) end)   -- 2: pawns
+    local ok, err = pcall(function() kismet:SphereOverlapActors(pawn, at, wide and math.max(AROUND, inner + falloff + 300) or reach, {2}, character, {}, people) end)   -- 2: pawns
     if not ok then
         state.lines_next = math.huge
         return log("people around not readable: " .. tostring(err))
     end
-    local faded, others = nil, centre and {} or nil
+    local faded, others = nil, centre and (not wide and state.others or {}) or nil
     for _, entry in ipairs(people) do
         -- One call per person, as there can be dozens: someone silent has only the body attached.
         local _, children, count = pcall(function()
@@ -390,7 +409,8 @@ local function fade_lines(t, pawn)
                     if asset then full, fade = asset.inner or -1, asset.falloff or -1 end
                     local gain = distance < math.huge and logic.gain(distance, full, fade) or 1
                     if math.abs(gain - (before or 1)) > 0.01 then
-                        safe(function() voice:AdjustVolume(before and 0.15 or 0.05, gain) end)
+                        -- At once: over a time shorter than one long frame the level overshoots below 0, which ends the line.
+                        safe(function() voice:AdjustVolume(0.0, gain) end)
                         log(string.format("fade %s at %.0f cm: %.2f", name, distance, gain))
                     else
                         gain = before or 1
@@ -402,7 +422,7 @@ local function fade_lines(t, pawn)
         end
     end
     state.faded, state.others = faded, others
-    if faded then state.lines_next = t + 0.1 end
+    if faded and not centre then state.lines_next = t + 0.1 end
 end
 
 -- Logging only: name each voice as it starts and ends, with its distance from the character and the camera.
@@ -443,6 +463,11 @@ end
 local function tick()
     local t = os.clock()
     local f = state.fast
+    if t < (state.tick_next or 0) then   -- in between: only with centre, see due()
+        if f and valid(f.root) and valid(f.manager) then fade_lines(t, f.pawn) end
+        return
+    end
+    state.tick_next = t + settings.tick_ms / 1000 - 0.02
     if f and t < (state.next_full or 0) then
         if valid(f.root) and valid(f.manager) then
             steer(f)
@@ -513,20 +538,26 @@ local function timed_tick()
     if not ok then log("tick error " .. tostring(err)) end
 end
 
--- Often enough for a line to fade while you walk; most ticks only turn the listener or do nothing.
-local every_ms = settings.tick_ms
+-- A tick every tick_ms is often enough for a line to fade while you walk; most only turn the listener or do nothing.
+-- With centre a new line has to be found quickly (see fade_lines), so the loop runs faster than that and due() lets the
+-- rest go by without a call to the game.
+local every_ms = math.min(25, settings.tick_ms)
+local function due()
+    local t = os.clock()
+    return t >= (state.tick_next or 0) or state.fast ~= nil and flat() and t >= (state.lines_next or 0)
+end
 if LoopInGameThreadWithDelay then
     -- UE4SS 4: the loop runs on the game thread only. Lua on UE4SS's own loop thread at the same time as Lua on the game
     -- thread can corrupt the mod's memory and close the game.
     LoopInGameThreadWithDelay(every_ms, function()
-        if state.controller then timed_tick() end
+        if state.controller and due() then timed_tick() end
         return false
     end)
 else
     local busy = false
     LoopAsync(every_ms, function()
         if busy and os.clock() - busy > 5 then busy = false end   -- a load can drop the queue: don't wait on it for ever
-        if not busy and gate.is_ready() then
+        if not busy and gate.is_ready() and due() then
             busy = os.clock()   -- before queuing: the game thread can run the tick before gate.run returns
             if not gate.run(function() timed_tick() busy = false end) then busy = false end
         end

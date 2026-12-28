@@ -50,6 +50,7 @@ W.objects["/Script/Engine.Default__KismetSystemLibrary"] = object("KismetSystemL
     {SphereOverlapActors = function(_, _, at, radius, types, class, ignore, found)
         assert(type(at.X) == "number" and types[1] == 2 and class and type(ignore) == "table", "wrong arguments")
         W.searches = (W.searches or 0) + 1
+        if radius >= 3000 then W.wide = (W.wide or 0) + 1 end
         for _, a in ipairs(W.people) do
             if a.x <= radius then found[#found + 1] = {get = function() return a end} end
         end
@@ -61,7 +62,7 @@ function W.speaker(line, x, attenuation, on_the_sound)
         AttenuationSettings = attenuation and object("SoundAttenuation", {name = attenuation}) or object("None", {gone = true})})
     voice.IsPlaying = function() return voice.playing end
     voice.K2_GetComponentLocation = function() return {X = person.x, Y = 0, Z = 0} end
-    voice.AdjustVolume = function(_, seconds, level) assert(level > 0, "0 ends the line") voice.gain = level end
+    voice.AdjustVolume = function(_, seconds, level) assert(level > 0, "0 ends the line") assert(seconds == 0, "a long frame overshoots") voice.gain = level end
     person.CapsuleComponent = object("CapsuleComponent", {AttachChildren = {object("SkeletalMeshComponent"), voice}})
     person.voice = voice
     W.people[#W.people + 1] = person
@@ -110,6 +111,7 @@ function W.restart()   -- a load, or another character in the same controller's 
         if h[2] then h[2](arg) end
     end
 end
-function W.run(seconds)
-    for _ = 1, seconds * 5 do W.clock = W.clock + 0.2 W.loop() end
+function W.run(seconds, step)
+    step = step or 0.2
+    for _ = 1, math.floor(seconds / step + 0.5) do W.clock = W.clock + step W.loop() end
 end
