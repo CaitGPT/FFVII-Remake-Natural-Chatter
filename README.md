@@ -55,8 +55,12 @@ chapter 1, a boss fight with three party members, and a 32-minute session with 1
 release. Version 1.0.2 uses about 3 ms of the game's time each second in a busy street. We also followed the install steps above with the official downloads, and the mod worked beside UE4SS's
 bundled mods.
 
-Version 1.1.0: the settings page with reLink for Remake, on the title screen and in the pause menu, beside five other mods. We checked
-that from the mod's log, not by ear.
+Version 1.1.0: we changed the settings on the reLink for Remake page and measured the sound in the Sector 7 slums. Turning the mod off
+and on, both ranges, Hear from and Sound direction all changed what is heard, and values changed in version 1.0.2 carried over. We
+replayed one street line and one crowd sound at set distances. The range key was not part of this test.
+
+**Known issue in 1.1.0:** with Sound direction set to Centre, voices don't fade with distance. They stay at full volume up to the edge
+of the range and are silent beyond it. Cloud (the default) and Camera are not affected.
 
 Vortex 2.12.0 put every file of version 1.0.1 in its place in a test folder; we have not started the game after a Vortex install.
 
