@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.1
 
 - Sound direction `Centre`: passers-by and crowd reactions fade with distance again. In 1.0.2 and 1.1.0 they stayed at full
   volume up to the edge of the range and were silent beyond it.

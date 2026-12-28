@@ -7,7 +7,7 @@ local function object(class, fields)
     local a = W.addr
     o.IsValid = function() return not o.gone end
     o.GetAddress = function() return a end
-    o.GetClass = function() return {GetFName = function() return {ToString = function() return class end} end} end
+    o.GetClass = function() return {GetAddress = function() return "class " .. class end, GetFName = function() return {ToString = function() return class end} end} end
     o.GetFName = function() return {ToString = function() return o.name or class end} end
     o.GetFullName = function() return class .. " " .. (o.path or o.name or class) end
     return o
@@ -46,6 +46,8 @@ W.objects["/Script/EndGame.Default__EndPartyAPI"] = object("EndPartyAPI", {GetPa
 -- The people around the character: W.people, each an actor. W.speaker adds one who is saying a line, x cm away.
 W.people = {}
 W.objects["/Script/Engine.Character"] = object("Class")
+W.objects["/Script/SQEXSEAD.SQEXSEADAudioComponent"] = object("Class", {})
+W.objects["/Script/SQEXSEAD.SQEXSEADAudioComponent"].GetAddress = function() return "class SQEXSEADAudioComponent" end
 W.objects["/Script/Engine.Default__KismetSystemLibrary"] = object("KismetSystemLibrary",
     {SphereOverlapActors = function(_, _, at, radius, types, class, ignore, found)
         assert(type(at.X) == "number" and types[1] == 2 and class and type(ignore) == "table", "wrong arguments")
@@ -63,7 +65,9 @@ function W.speaker(line, x, attenuation, on_the_sound)
     voice.IsPlaying = function() return voice.playing end
     voice.K2_GetComponentLocation = function() return {X = person.x, Y = 0, Z = 0} end
     voice.AdjustVolume = function(_, seconds, level) assert(level > 0, "0 ends the line") assert(seconds == 0, "a long frame overshoots") voice.gain = level end
-    person.CapsuleComponent = object("CapsuleComponent", {AttachChildren = {object("SkeletalMeshComponent"), voice}})
+    local clothes = object("EndSyncPoseSkeletalMeshComponent")
+    person.Mesh = object("SkeletalMeshComponent", {AttachChildren = on_the_sound and {clothes, voice} or {clothes}})   -- grunts: on the mesh
+    person.CapsuleComponent = object("CapsuleComponent", {AttachChildren = on_the_sound and {person.Mesh} or {person.Mesh, voice}})
     person.voice = voice
     W.people[#W.people + 1] = person
     return person

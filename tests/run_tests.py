@@ -472,23 +472,23 @@ class Mod(unittest.TestCase):
             self.assertAlmostEqual(mob.voice.gain, gain)
 
     def test_centre_finds_a_new_line_at_once(self):
-        """A line is at full volume until it is found: with centre the mod looks at every loop (25 ms), nearby only."""
+        """A line is at full volume until it is found: with centre the mod looks every 0.1 s, nearby only."""
         W = self.start("listener_facing=centre")
         W.load()
         W.run(3, 0.025)
         W.searches, W.wide = 0, 0
         W.run(10, 0.025)
-        self.assertGreater(W.searches, 300)
-        self.assertLess(W.wide, 25)                          # 30 m around only twice a second
+        self.assertGreater(W.searches, 80)
+        self.assertLess(W.wide, 25)                          # 30 m around only once a second
         far = W.speaker("tk_slum7_5950_0010_db20_0", 1150, self.MOB.split("/")[-1])
         mob = W.speaker("tk_slum7_5950_0010_db20_0", 600, self.MOB.split("/")[-1])
         crowd = W.speaker("vo_man_01", 240, None, self.LOOK.split("/")[-1])
-        W.run(0.05, 0.025)
+        W.run(0.2, 0.025)
         self.assertAlmostEqual(crowd.voice.gain, 0.5)
-        W.run(0.05, 0.025)
+        W.run(0.2, 0.025)
         self.assertAlmostEqual(mob.voice.gain, 0.5)
         far.x = 900
-        W.run(0.1, 0.025)
+        W.run(0.2, 0.025)
         self.assertAlmostEqual(far.voice.gain, 0.125)
 
     def test_other_directions_stay_cheap(self):
@@ -507,6 +507,19 @@ class Mod(unittest.TestCase):
         mob = W.speaker("tk_slum7_5950_0010_db20_0", 1500, self.MOB.split("/")[-1])
         W.run(1)
         self.assertAlmostEqual(mob.voice.gain, 0.5)          # the game's own 5 m and 25 m
+
+    def test_centre_a_grunt_from_someone_silent_so_far(self):
+        """Grunts hang on the mesh, beside clothes and hair (seen in the game, 2026-12-28); silent people are passed over."""
+        W = self.start("listener_facing=Centre")
+        W.load()
+        crowd = W.speaker("vo_man_01", 240, None, self.LOOK.split("/")[-1])
+        on = crowd.Mesh.AttachChildren
+        on[2] = None
+        W.run(8, 0.025)
+        self.assertEqual(crowd.voice.gain, 1)
+        on[2] = crowd.voice
+        W.run(0.2, 0.025)
+        self.assertAlmostEqual(crowd.voice.gain, 0.5)
 
     def test_centre_chosen_in_the_middle_of_a_line(self):
         W = self.start()

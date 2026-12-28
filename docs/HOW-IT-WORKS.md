@@ -159,5 +159,13 @@ full-volume distance, in dB; silent = no louder than the muted game, about -87:
   camera behind him, 45 dB to the left with it in front; Centre 0.0.
 - **Centre had no fade** (1.0.2 and 1.1.0): range 10 gave 0.0 dB at 1.9, 5, 6 and 8 m and silence at 12 m. With `bSpatialize` off the
   game's audio engine skips the fade and only keeps the cut. `OmniRadius` changes nothing here. With the listener's tilt alone the fade
-  is there, but 5 m to the right is -1.3 dB and 5 m behind -9.1. So the mod now fades these voices itself with `AdjustVolume`, five times
-  a second or more, as it does for the lines without a distance [tested offline only].
+  is there, but 5 m to the right is -1.3 dB and 5 m behind -9.1. So the mod now fades these voices itself with `AdjustVolume`,
+  as it does for the lines without a distance. Ten times a second it looks at the people within the longest range plus 2 m, and once a
+  second within 30 m. The level is set at once: over a time shorter than one long frame it overshoots below 0, which ends the line.
+  - Measured on people in the Sector 7 slums [game, 2026-12-28, Epic], a passer-by's line with range 10: 2.2 m -0.2, 3.4 m -1.6,
+    5.8 m -5.6, 7.3 m -9.5, 9.1 m -19.3, 9.7 m -28.8, 11.9 m silent; each as the formula gives, left and right equal. Lines people
+    spoke by themselves faded by the formula too. That build looked at people more often (17 to 23 ms of game-thread time a second in a
+    dense crowd on a PC slowed by other work, against 5 with Cloud) and only at what hangs on their body.
+  - The crowd's grunts were measured there with sounds we attached to the body ourselves. In Rebirth the game attaches them to the mesh,
+    so the mod now looks there as well [not yet run in Remake].
+  - A voice is at full volume until it is found, for up to 0.1 s.

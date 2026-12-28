@@ -327,17 +327,14 @@ end
 -- finished line's component is freed.
 -- With listener_facing = centre the same goes for every passer-by and the crowd: a sound without left and right gets no
 -- fade from the game, only silence beyond its range [game, 2026-12-28]. A line that was already playing when centre was
--- chosen has the game's fade and is left alone (state.others). Each line starts at full volume until it is found, so with
--- centre the people within the crowd's range are looked at at every loop (a grunt lasts a third of a second), those within
--- the longest range about 15 times a second, and everyone further off twice a second.
+-- chosen has the game's fade and is left alone (state.others). Each line starts at full volume until it is found, and a
+-- grunt lasts a third of a second. So with centre everyone within the longest range is looked at
+-- every tenth of a second, and once a second everyone up to 30 m.
 local AROUND = 3000
-local function centre_reach()   -- the longest range and the crowd's, with 2 m to spare
-    local longest, crowd = 0, 0
-    for _, a in ipairs(ASSETS) do
-        crowd = (a.inner or 0) + (a.falloff or 0)   -- the last one
-        longest = math.max(longest, crowd)
-    end
-    return math.min(AROUND, longest + 200), math.min(AROUND, crowd + 200)
+local function centre_reach()   -- the longest range, with 2 m to spare
+    local longest = 0
+    for _, a in ipairs(ASSETS) do longest = math.max(longest, (a.inner or 0) + (a.falloff or 0)) end
+    return math.min(AROUND, longest + 200)
 end
 local function asset_of(voice, sound)
     local own = safe(function() return voice.AttenuationSettings end)
@@ -345,21 +342,48 @@ local function asset_of(voice, sound)
     local name = short_name(own)
     for _, a in ipairs(ASSETS) do if a.name == name then return a end end
 end
+local function address_of_voices()
+    local class = api("SQEXSEAD.SQEXSEADAudioComponent")
+    return class and safe(function() return class:GetAddress() end)
+end
+-- Adds a person's voices to found: a passer-by's line hangs on the body, the crowd's grunts on the mesh, behind its clothes and
+-- hair [game, 2026-12-28]. Sounds are attached last: from the end, up to the second thing that isn't one. There are dozens of
+-- people and each step costs a few microseconds, hence one pcall for all of a person and classes compared by address.
+local function add_voices(entry, class, found)
+    pcall(function()
+        local person = entry:get()
+        local function look(children, first)
+            local others = 0
+            for i = #children, first, -1 do
+                local child = children[i]
+                if child:IsValid() and child:GetClass():GetAddress() == class then
+                    found[#found + 1] = child
+                else
+                    others = others + 1
+                    if others == 2 then return end
+                end
+            end
+        end
+        look(person.CapsuleComponent.AttachChildren, 2)   -- 1: the mesh
+        local mesh = person.Mesh
+        if mesh:IsValid() then look(mesh.AttachChildren, 1) end
+    end)
+end
+-- What a voice says, or nil for anything else: most sounds on people are their clothes and steps (AS_, FS_, SE_).
+local function line_of(voice)
+    local sound = safe(function() return voice.Sound end)
+    local name = valid(sound) and short_name(sound)
+    if name and not name:find("^[AFS][SE]_") then return sound, name end
+end
 local function fade_lines(t, pawn)
     if t < (state.lines_next or 0) then return end
     local centre = flat()
-    local reach, near = nil, nil
-    if centre then reach, near = centre_reach() end
-    state.lines_next = t + (centre and 0.01 or 0.45)
+    local reach = centre and centre_reach()
+    state.lines_next = t + (centre and 0.09 or 0.45)
     if not centre then state.others = nil end
     local first = centre and not state.others
     local wide = not centre or first or t >= (state.wide_next or 0)
-    if wide then state.wide_next = t + 0.45 end
-    if centre and (wide or t >= (state.reach_next or 0)) then
-        state.reach_next = t + (reach > 1500 and 0.12 or 0.06)
-    else
-        reach = near
-    end
+    if wide then state.wide_next = t + 1 end
     local inner, falloff = -1, -1
     if mode() == "settings" then inner, falloff = logic.asset_range(settings) elseif mode() == "mute" then inner, falloff = 0, 0 end
     if inner < 0 and not state.faded and not centre then return end
@@ -373,51 +397,47 @@ local function fade_lines(t, pawn)
         state.lines_next = math.huge
         return log("people around not readable: " .. tostring(err))
     end
-    local faded, others = nil, centre and (not wide and state.others or {}) or nil
-    for _, entry in ipairs(people) do
-        -- One call per person, as there can be dozens: someone silent has only the body attached.
-        local _, children, count = pcall(function()
-            local list = entry:get().CapsuleComponent.AttachChildren
-            return list, #list
-        end)
-        for i = 1, type(count) == "number" and count > 1 and count or 0 do
-            local voice = safe(function() return children[i] end)
-            if valid(voice) and class_name(voice) == "SQEXSEADAudioComponent" then
-                local sound = safe(function() return voice.Sound end)
-                local name = valid(sound) and short_name(sound):lower()
-                local id = name and name .. "@" .. tostring(address_of(voice))
-                local before = id and state.faded and state.faded[id]
-                local asset = name and (centre or before) and asset_of(voice, sound)
-                if asset and safe(function() return voice:IsPlaying() end) ~= true then asset = nil end
-                if asset and centre and (first or state.others[id]) then others[id], asset = true, nil end
-                if asset or name and unfaded[name] and safe(function() return voice:IsPlaying() end) == true
-                    and not valid(safe(function() return voice.AttenuationSettings end)) then
-                    -- Its area's asset, for listener_facing = centre: a sound reads it when it starts, so from the next line on.
-                    if centre and not asset then
-                        safe(function()
-                            local own = sound.AttenuationSettings.Attenuation
-                            if own.bSpatialize then
-                                own.bSpatialize = false
-                                local path = full_name(sound.AttenuationSettings):match(" (.+)$")
-                                if path then state.flattened[path] = true end
-                                log("no left and right for " .. short_name(sound.AttenuationSettings))
-                            end
-                        end)
-                    end
-                    local distance = logic.distance(here, vec(safe(function() return voice:K2_GetComponentLocation() end)))
-                    local full, fade = inner, falloff
-                    if asset then full, fade = asset.inner or -1, asset.falloff or -1 end
-                    local gain = distance < math.huge and logic.gain(distance, full, fade) or 1
-                    if math.abs(gain - (before or 1)) > 0.01 then
-                        -- At once: over a time shorter than one long frame the level overshoots below 0, which ends the line.
-                        safe(function() voice:AdjustVolume(0.0, gain) end)
-                        log(string.format("fade %s at %.0f cm: %.2f", name, distance, gain))
-                    else
-                        gain = before or 1
-                    end
-                    faded = faded or {}
-                    faded[id] = gain
+    -- Between the wide looks not everyone is seen: what is known about the others stays.
+    local faded = centre and not wide and state.faded or nil
+    local others = centre and (not wide and state.others or {}) or nil
+    local voices, class = {}, address_of_voices()
+    for _, entry in ipairs(class and people or {}) do add_voices(entry, class, voices) end
+    for _, voice in ipairs(voices) do
+        local sound, name = line_of(voice)
+        if name then
+            name = name:lower()
+            local id = name and name .. "@" .. tostring(address_of(voice))
+            local before = id and state.faded and state.faded[id]
+            local asset = name and (centre or before) and asset_of(voice, sound)
+            if asset and safe(function() return voice:IsPlaying() end) ~= true then asset = nil end
+            if asset and centre and (first or state.others[id]) then others[id], asset = true, nil end
+            if asset or name and unfaded[name] and safe(function() return voice:IsPlaying() end) == true
+                and not valid(safe(function() return voice.AttenuationSettings end)) then
+                -- Its area's asset, for listener_facing = centre: a sound reads it when it starts, so from the next line on.
+                if centre and not asset then
+                    safe(function()
+                        local own = sound.AttenuationSettings.Attenuation
+                        if own.bSpatialize then
+                            own.bSpatialize = false
+                            local path = full_name(sound.AttenuationSettings):match(" (.+)$")
+                            if path then state.flattened[path] = true end
+                            log("no left and right for " .. short_name(sound.AttenuationSettings))
+                        end
+                    end)
                 end
+                local distance = logic.distance(here, vec(safe(function() return voice:K2_GetComponentLocation() end)))
+                local full, fade = inner, falloff
+                if asset then full, fade = asset.inner or -1, asset.falloff or -1 end
+                local gain = distance < math.huge and logic.gain(distance, full, fade) or 1
+                if math.abs(gain - (before or 1)) > 0.01 then
+                    -- At once: over a time shorter than one long frame the level overshoots below 0, which ends the line.
+                    safe(function() voice:AdjustVolume(0.0, gain) end)
+                    log(string.format("fade %s at %.0f cm: %.2f", name, distance, gain))
+                else
+                    gain = before or 1
+                end
+                faded = faded or {}
+                faded[id] = gain
             end
         end
     end
