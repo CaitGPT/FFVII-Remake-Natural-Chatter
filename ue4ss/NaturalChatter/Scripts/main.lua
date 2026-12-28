@@ -329,8 +329,10 @@ end
 -- fade from the game, only silence beyond its range [game, 2026-12-28]. A line that was already playing when centre was
 -- chosen has the game's fade and is left alone (state.others).
 local AROUND = 3000
-local function asset_of(voice)
-    local name = short_name(safe(function() return voice.AttenuationSettings end))
+local function asset_of(voice, sound)
+    local own = safe(function() return voice.AttenuationSettings end)
+    if not valid(own) then own = safe(function() return sound.AttenuationSettings end) end   -- the crowd's is on the sound
+    local name = short_name(own)
     for _, a in ipairs(ASSETS) do if a.name == name then return a end end
 end
 local function fade_lines(t, pawn)
@@ -366,7 +368,7 @@ local function fade_lines(t, pawn)
                 local name = valid(sound) and short_name(sound):lower()
                 local id = name and name .. "@" .. tostring(address_of(voice))
                 local before = id and state.faded and state.faded[id]
-                local asset = name and (centre or before) and asset_of(voice)
+                local asset = name and (centre or before) and asset_of(voice, sound)
                 if asset and safe(function() return voice:IsPlaying() end) ~= true then asset = nil end
                 if asset and centre and (first or state.others[id]) then others[id], asset = true, nil end
                 if asset or name and unfaded[name] and safe(function() return voice:IsPlaying() end) == true

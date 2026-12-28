@@ -458,8 +458,9 @@ class Mod(unittest.TestCase):
         W = self.start("listener_facing=centre")
         W.load()
         W.run(3)
-        mob, crowd = W.speaker("tk_slum7_5950_0010_db20_0", 600, self.MOB.split("/")[-1]), W.speaker("vo_man_01", 240, self.LOOK.split("/")[-1])
-        twin = W.speaker("vo_man_01", 80, self.LOOK.split("/")[-1])        # the same sound from two people at once
+        mob = W.speaker("tk_slum7_5950_0010_db20_0", 600, self.MOB.split("/")[-1])
+        crowd = W.speaker("vo_man_01", 240, None, self.LOOK.split("/")[-1])     # the game leaves the crowd's on the sound itself
+        twin = W.speaker("vo_man_01", 80, None, self.LOOK.split("/")[-1])       # the same sound from two people at once
         story = W.speaker("pv_slum7_5605_0010_chd_0", 600, "Voice_Other_Attenuation")
         W.run(1)
         self.assertAlmostEqual(mob.voice.gain, 0.5)

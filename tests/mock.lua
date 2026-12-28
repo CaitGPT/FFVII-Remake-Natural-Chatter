@@ -54,10 +54,10 @@ W.objects["/Script/Engine.Default__KismetSystemLibrary"] = object("KismetSystemL
             if a.x <= radius then found[#found + 1] = {get = function() return a end} end
         end
     end})
-function W.speaker(line, x, attenuation)
+function W.speaker(line, x, attenuation, on_the_sound)
     local person = object("MW0503_00_C", {x = x})
     local voice = object("SQEXSEADAudioComponent", {gain = 1, playing = true, Sound = object("SQEXSEADSound", {name = line,
-        AttenuationSettings = object("SoundAttenuation", {name = "Voice_SLU5B_PV_Common_Attenuation", Attenuation = {bSpatialize = true}})}),
+        AttenuationSettings = object("SoundAttenuation", {name = on_the_sound or "Voice_SLU5B_PV_Common_Attenuation", Attenuation = {bSpatialize = true}})}),
         AttenuationSettings = attenuation and object("SoundAttenuation", {name = attenuation}) or object("None", {gone = true})})
     voice.IsPlaying = function() return voice.playing end
     voice.K2_GetComponentLocation = function() return {X = person.x, Y = 0, Z = 0} end
