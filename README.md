@@ -60,7 +60,8 @@ and on, both ranges, Hear from and Sound direction all changed what is heard, an
 replayed one street line and one crowd sound at set distances. The range key was not part of this test.
 
 Version 1.1.1: with Sound direction set to Centre, one street line played from people 2 to 12 m away in the Sector 7 slums had the
-loudness its distance should give. In 1.0.2 and 1.1.0 it stayed at full volume up to the edge of the range.
+loudness its distance should give, and the grunts of people we walked past faded too. In 1.0.2 and 1.1.0 they stayed at full volume
+up to the edge of the range. A grunt can start at full volume for about 0.2 s before the mod fades it.
 
 Vortex 2.12.0 put every file of version 1.0.1 in its place in a test folder; we have not started the game after a Vortex install.
 
